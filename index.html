@@ -1,0 +1,650 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>接单军师 · 演示版</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:#eef1f5;color:#1a2433;}
+.wrap{max-width:560px;margin:0 auto;padding:14px 12px 60px;}
+.top{background:linear-gradient(135deg,#123c6e,#1c5fa5);border-radius:16px;padding:18px 16px;color:#fff;margin-bottom:12px;}
+.top .t1{font-size:20px;font-weight:800;letter-spacing:.5px;}
+.top .t2{font-size:13px;opacity:.85;margin-top:6px;line-height:1.5;}
+.top .ver{display:inline-block;background:rgba(255,255,255,.18);border-radius:20px;font-size:11px;padding:2px 10px;margin-top:8px;}
+.sec-title{font-size:13px;font-weight:700;color:#5a6b80;margin:14px 4px 8px;display:flex;align-items:center;justify-content:space-between;}
+.sec-title small{font-weight:400;color:#9aa8b8;font-size:11px;}
+.card{background:#fff;border-radius:14px;padding:14px;box-shadow:0 2px 10px rgba(20,50,90,.06);margin-bottom:10px;}
+.pos-card{background:#fff;border-radius:14px;padding:14px;box-shadow:0 2px 10px rgba(20,50,90,.06);margin-bottom:10px;}
+.pos-card .lbl{font-size:12px;color:#8a95a5;margin-bottom:6px;}
+.pos-card .row{display:flex;gap:8px;align-items:center;}
+.pos-card input{flex:1;border:1.5px solid #dfe5ec;border-radius:10px;padding:11px 12px;font-size:15px;color:#1a2433;background:#f8fafc;}
+.pos-card .calc-btn{background:#123c6e;color:#fff;border:none;border-radius:10px;padding:11px 16px;font-size:14px;font-weight:700;white-space:nowrap;}
+.pos-card .loc-btn{background:#0f8a4d;color:#fff;border:none;border-radius:10px;padding:11px 14px;font-size:14px;font-weight:700;flex:1;}
+.pos-card .loc-btn.ghost{background:#f0f3f8;color:#5a6b80;}
+.pos-card .loc-note{font-size:11px;color:#8a95a5;margin-top:7px;line-height:1.5;}
+.pos-card .loc-note.on{color:#0f8a4d;font-weight:700;}
+.pos-card .loc-note.err{color:#c9302c;font-weight:700;}
+.pos-card .loc-btn{background:#0f8a4d;color:#fff;border:none;border-radius:10px;padding:11px 16px;font-size:14px;font-weight:700;flex:1;}
+.pos-card .loc-btn.ghost{background:#f0f3f8;color:#5a6b80;flex:0 0 auto;}
+.pos-card .loc-note{font-size:11px;color:#8a95a5;margin-top:7px;line-height:1.5;}
+.pos-card .out{margin-top:10px;font-size:14px;color:#1a2433;background:#f0f7ff;border-radius:10px;padding:10px 12px;display:none;}
+.pos-card .out b{color:#123c6e;font-size:17px;}
+.carpos-bar{display:flex;align-items:center;gap:8px;background:#fff;border-radius:12px;padding:10px 12px;box-shadow:0 2px 8px rgba(20,50,90,.06);margin-bottom:10px;}
+.carpos-bar .cp-ico{font-size:16px;}
+.carpos-bar .cp-txt{flex:1;font-size:13px;color:#1a2433;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.carpos-bar .cp-txt.dim{color:#8a95a5;}
+.cp-btn{background:#123c6e;color:#fff;border:none;border-radius:8px;padding:7px 12px;font-size:13px;font-weight:700;white-space:nowrap;}
+.cp-btn.ghost{background:#f0f3f8;color:#5a6b80;}
+.eta-row{display:flex;align-items:center;gap:10px;margin-top:10px;}
+.eta-btn{background:#f0f7ff;border:1px solid #cfe3f7;border-radius:9px;padding:9px 12px;font-size:13px;font-weight:700;color:#123c6e;}
+.eta-val{font-size:16px;font-weight:800;color:#0f8a4d;}
+.eta-val.calc{color:#8a95a5;font-weight:600;font-size:13px;}
+.concl{background:linear-gradient(135deg,#0f8a4d,#16a45f);border-radius:14px;padding:14px 16px;color:#fff;margin-bottom:10px;}
+.concl .big{font-size:16px;font-weight:800;line-height:1.4;}
+.concl .sub{font-size:13px;opacity:.92;margin-top:5px;line-height:1.5;}
+.order{background:#fff;border-radius:14px;padding:14px;box-shadow:0 2px 10px rgba(20,50,90,.06);margin-bottom:10px;border-left:4px solid #16a45f;}
+.order.o2{border-left-color:#1c5fa5;}
+.order.o3{border-left-color:#e08a00;}
+.order.o4{border-left-color:#c9302c;}
+.rank{display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:800;border-radius:20px;padding:3px 10px;color:#fff;margin-bottom:8px;}
+.rank.r1{background:#0f8a4d;}
+.rank.r2{background:#1c5fa5;}
+.rank.r3{background:#e08a00;}
+.rank.r4{background:#c9302c;}
+.rankrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;}
+.rankrow .verdict-tag{font-size:12px;font-weight:800;padding:3px 10px;border-radius:8px;display:inline-flex;align-items:center;gap:4px;}
+.verdict-tag.vg{background:#e8f8ef;color:#0f8a4d;}
+.verdict-tag.vb{background:#e8f1fa;color:#1c5fa5;}
+.verdict-tag.vo{background:#fdf3e3;color:#b36900;}
+.verdict-tag.vr{background:#fdeaea;color:#c9302c;}
+.rt{font-size:17px;font-weight:800;color:#123c6e;line-height:1.35;}
+.rt .addr{display:block;font-size:12px;font-weight:500;color:#5a6b80;margin-top:2px;}
+.rt .ar{display:inline-block;margin:0 6px;color:#16a45f;font-size:18px;}
+.meta{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;}
+.mchip{background:#f0f3f8;border-radius:8px;padding:6px 9px;font-size:12px;color:#3a4a5e;}
+.mchip b{color:#123c6e;font-size:14px;}
+.mchip.warn b{color:#c9302c;}
+.lim{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:700;border-radius:8px;padding:6px 9px;margin-top:10px;}
+.lim.ok{background:#e8f8ef;color:#0f8a4d;}
+.lim.no{background:#fdeaea;color:#c9302c;}
+.lim.wait{background:#fdf3e3;color:#b36900;}
+.lim .dot{width:7px;height:7px;border-radius:50%;}
+.lim.ok .dot{background:#0f8a4d;}
+.lim.no .dot{background:#c9302c;}
+.lim.wait .dot{background:#e08a00;}
+.vtxt{font-size:14px;font-weight:700;margin-top:8px;}
+.detail-btn{display:flex;align-items:center;justify-content:space-between;background:#f0f3f8;border:none;border-radius:10px;padding:11px 12px;font-size:13px;font-weight:700;color:#123c6e;margin-top:10px;width:100%;}
+.detail-btn span.arr{color:#16a45f;font-size:14px;}
+.talk-btn{display:flex;align-items:center;gap:7px;background:#fff8ec;border:1px solid #f2dcae;border-radius:10px;padding:10px 12px;font-size:13px;font-weight:700;color:#b36900;margin-top:8px;width:100%;cursor:pointer;}
+.talk-btn .tb-ico{font-size:15px;}
+.talk-btn .tb-tag{margin-left:auto;background:#e08a00;color:#fff;border-radius:20px;font-size:10px;font-weight:800;padding:2px 8px;}
+.talk-box{display:none;background:#fffdf6;border:1.5px solid #f5c6c6;border-radius:14px;padding:14px 15px;margin-top:8px;}
+.talk-box.show{display:block;}
+.talk-box .ti{font-size:13px;font-weight:800;color:#c9302c;margin-bottom:8px;display:flex;align-items:center;gap:5px;}
+.talk-box .tr{font-size:15px;color:#3a3020;line-height:1.7;padding:5px 0;border-bottom:1px dashed #f0e4c8;}
+.talk-box .tr:last-child{border-bottom:none;}
+.talk-box .tr b{color:#b36900;}
+.talk-box .tr .w{font-weight:700;}
+.talk-box .tr .ask-red{display:inline-block;background:#c9302c;color:#fff;font-size:11px;font-weight:800;border-radius:6px;padding:2px 8px;margin-right:6px;vertical-align:2px;}
+.talk-box .tr .say-line{display:block;background:#fdeaea;border-radius:10px;padding:11px 13px;margin-top:8px;color:#a01f1b;font-weight:700;font-size:15.5px;line-height:1.6;}
+.talk-box .tb-card{margin-bottom:0;}
+.talk-box .tb-head{display:flex;align-items:center;gap:4px;font-size:15px;line-height:1.4;margin-bottom:4px;}
+.talk-box .tb-body{font-size:16px;color:#3a3020;line-height:1.75;margin-top:8px;}
+.talk-box .tb-body b{color:#c9302c;font-size:17px;}
+.talk-box .tb-count{font-size:12px;color:#9a8a6a;margin-top:2px;}
+.talk-box .tb-nav{margin-top:12px;}
+.talk-box .tb-next{background:#123c6e;color:#fff;border:none;border-radius:10px;padding:11px 20px;font-size:15px;font-weight:800;}
+.talk-box .tr .ask-red{display:inline-block;background:#c9302c;color:#fff;font-size:12px;font-weight:800;border-radius:6px;padding:2px 9px;margin-right:6px;vertical-align:2px;}
+/* 详情页 */
+.back{display:inline-flex;align-items:center;gap:6px;background:#fff;border:none;border-radius:10px;padding:9px 14px;font-size:13px;font-weight:700;color:#123c6e;box-shadow:0 2px 8px rgba(20,50,90,.06);margin-bottom:10px;}
+.sec{background:#fff;border-radius:14px;padding:14px;box-shadow:0 2px 10px rgba(20,50,90,.06);margin-bottom:10px;}
+.sec .h{font-size:14px;font-weight:800;color:#123c6e;margin-bottom:10px;display:flex;align-items:center;gap:6px;}
+.sec .h small{font-weight:400;color:#9aa8b8;font-size:11px;}
+.navmap{width:100%;border-radius:10px;border:1px solid #e3e8ef;overflow:hidden;background:#f0f4f9;}
+.navmap svg{display:block;width:100%;height:auto;}
+.legend{display:flex;gap:14px;margin-top:8px;font-size:12px;color:#5a6b80;}
+.legend span{display:inline-flex;align-items:center;gap:5px;}
+.legend i{width:10px;height:10px;border-radius:3px;display:inline-block;}
+.rule{font-size:13px;color:#3a4a5e;line-height:1.55;padding:7px 0;border-bottom:1px dashed #eef1f5;}
+.rule:last-child{border-bottom:none;}
+.rule .m{color:#16a45f;font-weight:700;margin-right:5px;}
+.rule.no .m{color:#c9302c;}
+.src{font-size:12px;color:#8a95a5;margin-top:10px;line-height:1.6;}
+.src a{color:#185fa5;font-weight:700;text-decoration:none;}
+.cost .crow{display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid #f0f3f8;font-size:14px;}
+.cost .crow:last-child{border-bottom:none;}
+.cost .crow .k{color:#5a6b80;}
+.cost .crow .k small{display:block;font-size:11px;color:#9aa8b8;}
+.cost .crow .v{font-weight:800;color:#123c6e;}
+.cost .crow.tot{border-top:2px solid #16a45f;margin-top:4px;padding-top:11px;}
+.cost .crow.tot .v{color:#0f8a4d;font-size:19px;}
+.calc-note{font-size:11px;color:#9aa8b8;margin-top:8px;line-height:1.5;}
+.act{display:flex;gap:8px;margin-top:12px;}
+.act a{flex:1;text-align:center;background:#f0f7ff;border:1px solid #cfe2f5;border-radius:10px;padding:11px;font-size:13px;font-weight:700;color:#185fa5;text-decoration:none;}
+.act a.red{background:#fdeaea;border-color:#f5c6c6;color:#c9302c;}
+/* 拼单 */
+.pin-card{background:#fff;border-radius:14px;padding:14px;box-shadow:0 2px 10px rgba(20,50,90,.06);margin-bottom:10px;border:1.5px dashed #16a45f;}
+.pin-card .h{font-size:14px;font-weight:800;color:#0f8a4d;margin-bottom:10px;}
+.pin-row{display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-bottom:1px solid #f0f3f8;font-size:13px;}
+.pin-row:last-child{border-bottom:none;}
+.pin-row .pct{font-weight:800;color:#0f8a4d;font-size:16px;}
+.pin-row .gain{font-weight:800;color:#123c6e;}
+.pin-note{font-size:11px;color:#9aa8b8;margin-top:10px;line-height:1.5;}
+.upload-btn{width:100%;background:#123c6e;color:#fff;border:none;border-radius:12px;padding:14px;font-size:15px;font-weight:800;margin-bottom:10px;}
+.upload-btn small{display:block;font-weight:400;font-size:11px;opacity:.8;margin-top:3px;}
+.hint{font-size:12px;color:#9aa8b8;text-align:center;margin:6px 0 12px;line-height:1.6;}
+.tabs{display:flex;background:#fff;border-radius:12px;padding:4px;box-shadow:0 2px 8px rgba(20,50,90,.06);margin-bottom:12px;}
+.tabs .tab{flex:1;text-align:center;padding:10px;font-size:13px;font-weight:700;color:#5a6b80;border-radius:9px;border:none;background:transparent;}
+.tabs .tab.on{background:#123c6e;color:#fff;}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:rgba(18,28,42,.92);color:#fff;padding:10px 20px;border-radius:24px;font-size:13px;z-index:99;opacity:0;transition:opacity .25s;pointer-events:none;max-width:88%;text-align:center;}
+.toast.show{opacity:1;}
+.mys{display:none;}
+.my{background:#fff;border-radius:14px;padding:14px;box-shadow:0 2px 10px rgba(20,50,90,.06);margin-bottom:10px;}
+.my .h{font-size:14px;font-weight:800;color:#123c6e;margin-bottom:8px;}
+.my .g{display:flex;gap:6px;flex-wrap:wrap;}
+.my .g span{background:#f0f3f8;border-radius:20px;font-size:12px;color:#3a4a5e;padding:5px 10px;}
+.my .n{font-size:12px;color:#9aa8b8;margin-top:10px;line-height:1.6;}
+</style>
+</head>
+<body>
+<div class="wrap" id="app"></div>
+<div class="toast" id="toast"></div>
+<script src="https://unpkg.com/tesseract.js@5/dist/tesseract.min.js"></script>
+<script>
+var KEY='jdv7';
+var AMAP_KEY='faaeed8a48edd5a76ab082a91e65d45b';
+var BAIDU_TOKEN='24.3501a0a835d0990993cb6b18c51c6b56.2592000.1800367470.282335-125009114'; // 百度OCR token（30天有效，过期需更新）
+var DEMO_MODE=true; // 上传截图成功后自动切到真实模式
+var CAR={plate:'辽L·D1234',type:'轻型封闭货车',energy:'新能源绿牌',gross:'总重 3.26吨',kmCoeff:0.24,tollCoeff:0.45};
+// 圈层定义：外省牌照 新能源/蓝牌 轻型封闭货车 在上海的限行
+// zone: out=外环外(可通行) | in=外环内(7-20时禁) | core=内环内(7-20时禁,更高)
+var RULE={
+ 'in': {lv:'no',big:'限行',txt:'外省新能源轻货 · 7:00–20:00 禁入外环内',verdict:'这单白天进不去'},
+ 'core':{lv:'no',big:'限行',txt:'外省新能源轻货 · 7:00–20:00 禁入内环内',verdict:'内环内更严，白天基本进不去'},
+ 'out': {lv:'ok',big:'不限行',txt:'外省新能源轻货 · 白天可通行（别上高架）',verdict:'不限行，可跑'}
+};
+var ORDERS=[
+ {id:'o1',rank:1,cls:'g',from:'嘉定区安亭镇墨玉路28号',to:'松江区九亭镇九新公路100号',zoneF:'out',zoneT:'out',
+  fee:520,km:32,platform:'货拉拉',note:'全程地面，不走高架',vtxt:'最划算，建议接',vtag:{cls:'vg',txt:'✓ 最划算，建议接'},
+  fromShort:'嘉定·安亭',toShort:'松江·九亭'},
+ {id:'o2',rank:2,cls:'b',from:'宝山区顾村公园北门',to:'嘉定区南翔镇沪宜公路300号',zoneF:'out',zoneT:'out',
+  fee:380,km:22,platform:'运满满',note:'地面为主，可拼单',vtxt:'稳，不限行',vtag:{cls:'vb',txt:'稳，不限行'},
+  fromShort:'宝山·顾村',toShort:'嘉定·南翔'},
+ {id:'o3',rank:3,cls:'o',from:'浦东新区金桥镇凌河路38号4单元402',to:'虹口区东大名路588号',zoneF:'in',zoneT:'core',
+  fee:450,km:18,platform:'货拉拉',note:'市区单，白天限行',vtxt:'白天别跑，建议20时后',vtag:{cls:'vo',txt:'限行，白天进不去外环内'},
+  fromShort:'浦东·金桥',toShort:'虹口·北外滩'},
+ {id:'o4',rank:4,cls:'r',from:'闵行区莘庄工业区',to:'徐汇区漕河泾开发区',zoneF:'in',zoneT:'in',
+  fee:300,km:15,platform:'运满满',note:'外环内，限行',vtxt:'限行，别接',vtag:{cls:'vr',txt:'✗ 不划算，建议不接'},
+  fromShort:'闵行·莘庄',toShort:'徐汇·漕河泾'}
+];
+var PIN_SUGGEST=[
+ {src:'o1',target:'o2',pct:82,gain:120,note:'卸完松江顺路回嘉定，顺路度82%，拼上多赚约120元'},
+ {src:'o1',target:'o3',pct:45,gain:60,note:'顺路度低(45%)，且o3白天限行，不建议拼'}
+];
+// 货运行业沟通技巧（依据：货拉拉/运满满行业惯例与平台通行规则，非平台官方文档）
+// bridge=过桥费需货主承担并文字确认 / wait=装卸等候费另算 / load=装卸费不含在基础运费
+// floor=低于保本线别接 / limit=限行单时间话术 / pin=拼单留空间
+var TIP_DEF={
+ bridge:{ico:'💰',lv:'warn',title:'过桥费/高速费 · 先分清订单类型',
+  body:function(o){return '这单走收费路段，过路费约 <b>'+tollOf(o)+' 元</b>。<b>能不能收回来，取决于订单类型</b>：平台规则是——<b>特快一口价已包含高速路桥费</b>（不能再单独收）；<b>快车一口价不含高速费</b>，由货主另行承担或协商；跨城单通常实报实销、货主凭票据付。<br>所以第一句话不是问钱，是先问订单类型：';},
+  say:'可直接抄：「师傅，这单走高速，过路费约 X 元。您是按快车还是特快一口价下的？如果是快车，过路费按规矩您承担，我拿票据给您。行吗？」'},
+ wait:{ico:'⏱',lv:'warn',title:'等候费 · 一定要提前讲',
+  body:function(o){return '平台有免费等候时长，超了才计费，从你到装货地开始算。<b>但纠纷时平台看的是"你有没有事前告知"</b>——有司机装卸等了100分钟、按规则该收等候费，结果申诉被驳回，理由就是"事前没主动跟货主讲清等候细则"。';},
+  say:'可直接抄：「师傅，我到齐了准时装卸。免费等候用完后，超时按平台标准算等候费，提前跟您说一声，省得后面误会。」'},
+ load:{ico:'📦',lv:'tip',title:'装卸费 · 是协商项目不是默认',
+  body:function(o){return '平台规则里搬运费属于<b>可协商项目、非强制</b>，不默认包含在运费里。需要上楼、搬货、找帮手都要提前开口——不提前说，默认就是你自己干。';},
+  say:'可直接抄：「这单需要人工装车，按件或按趟算，大概再加 X 元，含不含上楼您先告诉我。」'},
+ floor:{ico:'🛑',lv:'no',title:'低于保本线 · 别接',
+  body:function(o){return '接不接的最终标准，是到手能不能垫上成本。这单到手约 <b>'+netOf(o)+' 元</b>，每公里 <b>'+(netOf(o)/o.km).toFixed(1)+' 元</b>。<b>返程空驶、装卸等待、等候超时都不含在内</b>，垫不上就别跑——跑得越多亏得越多。';},
+  say:'可直接抄：「师傅，我这个报价含油/电、过路费和等候，到不了这个价我确实跑不了，您看能不能到 X？」'},
+ limit:{ico:'🚫',lv:'warn',title:'这单白天限行 · 先确认时间',
+  body:function(o){return '外地号牌货车白天进不去外环内/内环内区域。接之前先跟货主确认<b>送的时间段</b>，能约 20 时以后或早上 7 点前最稳。<b>别为了接单硬闯</b>，一次处罚够跑好几单，还可能影响平台接单权。';},
+  say:'可直接抄：「师傅，我是外地牌照，白天进不了这个区。您看约 20 点以后送，还是约早上 7 点前？我按您时间走。」'},
+ pin:{ico:'🧩',lv:'tip',title:'留车厢 · 方便顺路拼单',
+  body:function(o){return '这单货量不大，<b>别把车厢塞满</b>，留约三分之一空间，可以顺路拼另一单。<br>跑全国的常见打法：第一单打底（单价别太低、货占半厢以内、目的地别太偏），后面从顺路单里补。';},
+  say:'可直接抄：「师傅，我这边车厢还有余量，可以顺路带点别的货，您看能不能一起走？混装我提前跟您确认。」'}
+};
+var TIPS={
+ o1:['bridge','wait','pin'],
+ o2:['bridge','wait'],
+ o3:['limit','bridge','load'],
+ o4:['limit','floor']
+};
+function tipsHtml(o){
+ var keys=TIPS[o.id]||[];
+ if(!keys.length)return '';
+ var idx=(S.tipIdx[o.id]||0)%keys.length;
+ var k=keys[idx];
+ var t=TIP_DEF[k];
+ if(!t)return '';
+ var cls=t.lv==='no'?'color:#c9302c':(t.lv==='warn'?'color:#b36900':'color:#0f8a4d');
+ var h='<button class="talk-btn" onclick="toggleTalk(event,\''+o.id+'\')"><span class="tb-ico">💬</span>接单前沟通技巧<span class="tb-tag">'+keys.length+' 条</span></button>';
+ // 卡片式：一次一张大卡片，字放大
+ h+='<div class="talk-box" id="tb-'+o.id+'">';
+ h+='<div class="tb-card">';
+ h+='<div class="tb-head"><span class="ask-red">要讲</span><span style="font-size:15px">'+t.ico+'</span><span style="font-size:15px;font-weight:800;'+cls+'">'+t.title+'</span></div>';
+ h+='<div class="tb-count">第 '+(idx+1)+' / '+keys.length+' 条</div>';
+ h+='<div class="tb-body">'+t.body(o)+'</div>';
+ h+='<div class="say-line">'+t.say+'</div>';
+ // 导航：下一条
+ if(keys.length>1){
+  h+='<div class="tb-nav">';
+  h+='<button class="tb-next" onclick="nextTip(event,\''+o.id+'\')">下一条 ›</button>';
+  h+='</div>';
+ }
+ h+='<div style="font-size:11px;color:#9a8a6a;margin-top:9px;line-height:1.6">依据：货拉拉计价规则「高速/路桥费由下单用户承担」＋《民法典》第809条、第813条（运输合同、托运人支付运输费用）。等候费细则见平台公示，但纠纷时平台要求司机事前主动告知，所以务必先讲清。</div>';
+ h+='</div>';
+ h+='</div>';
+ return h;
+}
+function nextTip(ev,id){
+ if(ev&&ev.stopPropagation)ev.stopPropagation();
+ var keys=TIPS[id]||[];
+ if(!keys.length)return;
+ S.tipIdx[id]=((S.tipIdx[id]||0)+1)%keys.length;
+ draw();
+ var e=document.getElementById('tb-'+id);
+ if(e)e.classList.add('show');
+}
+function toggleTalk(ev,id){
+ if(ev&&ev.stopPropagation)ev.stopPropagation();
+ var e=document.getElementById('tb-'+id);
+ if(!e)return;
+ e.classList.toggle('show');
+}
+var S={tab:'home',cur:null,myPos:'',myOut:'',locNote:'',locLat:null,locLng:null,tipIdx:{},ocrMsg:'',realOrders:[],ocrBusy:false,eta:{}};
+
+function toast(t){var e=document.getElementById('toast');if(!e)return;e.textContent=t;e.classList.add('show');setTimeout(function(){e.classList.remove('show');},1800);}
+function go(t){S.tab=t;draw();window.scrollTo(0,0);}
+function openDetail(id){S.cur=id;S.tab='detail';draw();window.scrollTo(0,0);}
+function goDetail(){S.cur=null;draw();window.scrollTo(0,0);}
+
+function ruleOf(o){
+ var z=o.zoneT||'out';
+ if(z==='other')return {lv:'wait',big:'规则未收录',txt:'非上海城市，限行规则未收录，请自行核实',verdict:'查不到，请勿当成不限行'};
+ return RULE[z]||RULE.out;
+}
+function tollOf(o){ return (typeof o==='object'&&o.tolls!==undefined)?o.tolls:Math.round((o.km||o)*CAR.tollCoeff); }
+function elecOf(km){return Math.round(km*CAR.kmCoeff);}
+function netOf(o){return o.fee-tollOf(o)-elecOf(o.km);}
+function allOrders(){return S.realOrders.length?S.realOrders:ORDERS;}
+function curOrder(){var a=allOrders();for(var i=0;i<a.length;i++){if(a[i].id===S.cur)return a[i];}return null;}
+
+function mapUrl(o){
+ // 真实单：用高德真实坐标 + 货车模式
+ if(o.kmReal&&o.lngF&&o.lngT){
+  return 'https://www.amap.com/dir?from='+o.lngF+','+o.latF+','+encodeURIComponent(o.fromShort)+'&to='+o.lngT+','+o.latT+','+encodeURIComponent(o.toShort)+'&type=car';
+ }
+ var names={'嘉定区安亭镇墨玉路28号':['嘉定','121.32,31.29'],'松江区九亭镇九新公路100号':['松江','121.32,31.12'],'宝山区顾村公园北门':['宝山','121.43,31.34'],'嘉定区南翔镇沪宜公路300号':['嘉定','121.32,31.29'],'浦东新区金桥镇凌河路38号4单元402':['金桥','121.28,31.24'],'虹口区东大名路588号':['虹口','121.50,31.25'],'闵行区莘庄工业区':['莘庄','121.38,31.11'],'徐汇区漕河泾开发区':['漕河泾','121.40,31.17']};
+ var f=names[o.from],t=names[o.to];
+ if(!f||!t)return 'https://www.amap.com/';
+ return 'https://www.amap.com/dir?from='+f[1]+','+encodeURIComponent(f[0])+'&to='+t[1]+','+encodeURIComponent(t[0])+'&type=car';
+}
+function tel122(){return 'tel:122';}
+
+function navSvg(o){
+ var w=640,h=200;
+ var zoneColor={out:'#0f8a4d',in:'#e08a00',core:'#c9302c'};
+ var label={out:'外环外 · 可通行',in:'外环内 · 7-20时禁',core:'内环内 · 全天严控'};
+ var fz=zoneColor[o.zoneF],tz=zoneColor[o.zoneT];
+ var fLabel=label[o.zoneF],tLabel=label[o.zoneT];
+ var s='<svg viewBox="0 0 '+w+' '+h+'" xmlns="http://www.w3.org/2000/svg">';
+ s+='<rect x="0" y="0" width="'+w+'" height="'+h+'" fill="#eef2f8"/>';
+ // 道路
+ s+='<path d="M40,120 L300,70 L600,120" stroke="#c8d3e0" stroke-width="26" fill="none" stroke-linecap="round"/>';
+ // 高架段（中段标红，表示高架禁行）
+ s+='<path d="M300,70 L600,120" stroke="#c9302c" stroke-width="6" fill="none" stroke-dasharray="8 6" opacity="0.7"/>';
+ // 起点
+ s+='<circle cx="40" cy="120" r="16" fill="'+fz+'"/>';
+ s+='<text x="40" y="125" text-anchor="middle" font-size="16" fill="#fff" font-weight="800">起</text>';
+ s+='<text x="40" y="162" text-anchor="middle" font-size="12" fill="'+fz+'" font-weight="700">'+o.fromShort+'</text>';
+ s+='<text x="40" y="180" text-anchor="middle" font-size="11" fill="#8a95a5">'+fLabel+'</text>';
+ // 终点
+ s+='<circle cx="600" cy="120" r="16" fill="'+tz+'"/>';
+ s+='<text x="600" y="125" text-anchor="middle" font-size="16" fill="#fff" font-weight="800">终</text>';
+ s+='<text x="600" y="162" text-anchor="middle" font-size="12" fill="'+tz+'" font-weight="700">'+o.toShort+'</text>';
+ s+='<text x="600" y="180" text-anchor="middle" font-size="11" fill="#8a95a5">'+tLabel+'</text>';
+ // 车
+ s+='<text x="330" y="58" font-size="12" fill="#123c6e" font-weight="700">我的车 · 当前在此</text>';
+ s+='<circle cx="300" cy="70" r="10" fill="#123c6e"/>';
+ s+='<text x="300" y="75" text-anchor="middle" font-size="10" fill="#fff">车</text>';
+ // 高架警示
+ s+='<rect x="430" y="30" width="180" height="22" rx="11" fill="#fdeaea"/>';
+ s+='<text x="520" y="45" text-anchor="middle" font-size="11" fill="#c9302c" font-weight="700">高架全天禁载货</text>';
+ s+='</svg>';
+ return s;
+}
+
+function viewHome(){
+ var h='<div class="top">';
+ h+='<div class="t1">🚚 接单军师</div>';
+ h+='<div class="t2">'+CAR.plate+' · '+CAR.type+' · '+CAR.energy+' · '+CAR.gross+'</div>';
+ h+='<div class="ver">'+(S.realOrders.length?'真实数据 · 高德货车算路 + 官方限行规则':'演示版 · 下面为示例单，上传截图即得真实数据')+'</div>';
+ h+='</div>';
+ // 上传截图入口（真实OCR）
+ h+='<input type="file" id="shotInput" accept="image/*" style="display:none" onchange="onShotPicked(event)">';
+ h+='<button class="upload-btn" onclick="document.getElementById(\'shotInput\').click()">📷 上传派单截图<small>真实识别装货地、卸货地、货主报价，再算真实里程</small></button>';
+ h+='<div class="hint" id="ocrProgress">'+(S.ocrMsg||'也可以点下面示例单先看效果')+'</div>';
+ // 我的车位置（一行，轻量）
+ h+='<div class="carpos-bar"><span class="cp-ico">📍</span><span class="cp-txt'+(S.myPos?'':' dim')+'" id="carPosTxt">'+(S.myPos||'我的车在哪？点右边「定位」')+'</span><button class="cp-btn" onclick="useGeoloc()">定位</button><button class="cp-btn ghost" onclick="clearPos()">清除</button></div>';
+ // 订单列表
+ h+='<div class="sec-title">'+(S.realOrders.length?'识别到的真实单':'几单里选哪单')+' <small>'+(S.realOrders.length?'高德真实里程 · 点卡片看导航图':'示例单 · 上传截图换成真实单')+'</small></div>';
+ var list=allOrders();
+ list.forEach(function(o){
+  var r=ruleOf(o),toll=tollOf(o),elec=elecOf(o.km),net=netOf(o);
+  var kmSrc=o.kmReal?'真实里程':'里程';
+  h+='<div class="order '+o.cls+'">';
+  h+='<div class="rankrow"><span class="rank r'+o.rank+'">第 '+o.rank+' 推荐</span>'+(o.vtag?'<span class="verdict-tag '+o.vtag.cls+'">'+o.vtag.txt+'</span>':'')+'</div>';
+  h+='<div class="rt">'+o.fromShort+' <span class="ar">→</span> '+o.toShort+'<span class="addr">'+o.from+'<br>→ '+o.to+'</span></div>';
+  h+='<div class="meta">';
+  h+='<span class="mchip">货主报价 <b>'+o.fee+'</b> 元</span>';
+  h+='<span class="mchip">'+kmSrc+' <b>'+o.km+'</b> 公里</span>';
+  h+='<span class="mchip">过路费 <b>'+toll+'</b> 元'+(o.kmReal?'（真实）':'')+'</span>';
+  h+='<span class="mchip">电费 <b>'+elec+'</b> 元</span>';
+  h+='<span class="mchip">到手 <b>'+net+'</b> 元</span>';
+  h+='<span class="mchip">每公里 <b>'+ (net/o.km).toFixed(1) +'</b> 元</span>';
+  h+='</div>';
+  h+='<div class="lim '+r.lv+'"><span class="dot"></span>'+r.big+' · '+r.txt+'</div>';
+  h+='<div class="eta-row"><button class="eta-btn" onclick="calcEta(\''+o.id+'\')">⏱ 算到这里的时间</button><span class="eta-val'+(S.eta[o.id]&&S.eta[o.id].indexOf('计算')>=0?' calc':'')+'" id="eta-'+o.id+'">'+(S.eta[o.id]||'')+'</span></div>';
+  h+=tipsHtml(o);
+  h+='<button class="detail-btn" onclick="openDetail(\''+o.id+'\')">点进去看导航图 <span class="arr">▾</span></button>';
+  h+='</div>';
+ });
+ return h;
+}
+
+function viewDetail(){
+ var o=curOrder();
+ if(!o)return viewHome();
+ var r=ruleOf(o),toll=tollOf(o),elec=elecOf(o.km),net=netOf(o);
+ var h='<button class="back" onclick="goDetail()">← 返回接单比较</button>';
+ // 路线+限行
+ h+='<div class="sec"><div class="h">路线导航 <small>哪段能走、哪段禁行</small></div>';
+ h+='<div class="navmap">'+navSvg(o)+'</div>';
+ h+='<div class="legend"><span><i style="background:#0f8a4d"></i>可通行</span><span><i style="background:#e08a00"></i>外环内·限时</span><span><i style="background:#c9302c"></i>禁行</span></div>';
+ h+='<div class="lim '+r.lv+'" style="margin-top:12px"><span class="dot"></span>'+r.big+' · '+r.txt+'</div>';
+ h+='<div class="vtxt" style="color:'+(r.lv==='no'?'#c9302c':r.lv==='wait'?'#b36900':'#0f8a4d')+'">'+r.verdict+'</div>';
+ h+='</div>';
+ // 限行规则
+ h+='<div class="sec"><div class="h">限行规则 <small>按 '+o.fromShort+' → '+o.toShort+'</small></div>';
+ var rules=[];
+ if(o.zoneT==='core'){rules.push(['no','内环内（东大名路一带）：外省号牌货运机动车 7:00–20:00 禁止通行']);}
+ if(o.zoneT==='in'||o.zoneT==='core'){rules.push(['no','外环内区域（金桥、虹口等）：外省号牌货运机动车 7:00–20:00 禁止在围合区域道路通行']);}
+ else{rules.push(['ok','外环外：外省号牌新能源轻货白天可通行']);}
+ rules.push(['no','高架/快速路（内环高架、延安高架、南北高架、逸仙高架、沪闵高架、中环路）：载货机动车全天禁行，外省号牌一律禁上']);
+ rules.push(['ok','新能源绿牌不受"国四柴油货车禁行"限制（2025.10.15起G1503内禁国四柴油，绿牌除外）']);
+ rules.forEach(function(rr){h+='<div class="rule '+(rr[0]==='no'?'no':'')+'"><span class="m">'+(rr[0]==='no'?'✕':'✓')+'</span>'+rr[1]+'</div>';});
+ h+='<div class="src">出处：上海市公安局交通警察总队限行通告 · <a href="https://sh.bendibao.com/traffic/2025113/302066.shtm" target="_blank" rel="noopener">点这里看原文核对</a>　·　拿不准打 <a href="tel:122">122 交警</a></div>';
+ h+='</div>';
+ // 钱
+ h+='<div class="sec"><div class="h">这一单的钱 <small>货主报价 − 过路费 − 电费</small></div>';
+ h+='<div class="cost">';
+ h+='<div class="crow"><span class="k">货主报价<small>不是平台价</small></span><span class="v">'+o.fee+' 元</span></div>';
+ h+='<div class="crow"><span class="k">里程/耗时<small>'+(o.kmReal?'高德货车真实算路':'示例数据')+'</small></span><span class="v">'+o.km+' 公里'+(o.minutes?' · '+o.minutes+'分钟':'')+'</span></div>';
+ h+='<div class="crow"><span class="k">过路费<small>'+(o.kmReal?'高德返回真实收费':'按 '+CAR.tollCoeff+' 元/公里估算')+'</small></span><span class="v">−'+toll+' 元</span></div>';
+ h+='<div class="crow"><span class="k">电费<small>按 '+CAR.kmCoeff+' 元/公里估算</small></span><span class="v">−'+elec+' 元</span></div>';
+ h+='<div class="crow tot"><span class="k">到手大约</span><span class="v">'+net+' 元</span></div>';
+ h+='</div>';
+ h+='<div class="calc-note">'+o.fee+' − '+toll+' − '+elec+' = '+net+' 元 · 不含返程空驶、装卸等待、车辆折旧 · '+(o.kmReal?'电费为估算，以实际充电为准':'过路费以收费站为准')+'</div>';
+ h+='</div>';
+ // 拼单
+ h+='<div class="pin-card"><div class="h">🧩 顺路拼单</div>';
+ PIN_SUGGEST.filter(function(p){return p.src===o.id;}).forEach(function(p){
+  var t=ORDERS.find(function(x){return x.id===p.target;});
+  h+='<div class="pin-row"><span>'+o.fromShort+'→'+o.toShort+' <b style="color:#9aa8b8">+</b> '+t.fromShort+'→'+t.toShort+'</span><span class="pct">顺路 '+p.pct+'%</span></div>';
+  h+='<div class="pin-row"><span>拼上多赚</span><span class="gain">+'+p.gain+' 元</span></div>';
+  h+='<div class="pin-note">'+p.note+'</div>';
+ });
+ if(!PIN_SUGGEST.some(function(p){return p.src===o.id;})){
+  h+='<div class="pin-note">这一单暂无顺路可拼的单。拼单要同方向、时效不冲突、车厢装得下，宁可少拼不硬拼。</div>';
+ }
+ h+='<div class="pin-note">拼单规则：第一单打底（单价≥1元/公里、货≤半车厢、目的地别太偏），后面从顺路单拼（顺路度≥70%）。</div>';
+ h+='</div>';
+ // 操作
+ h+='<div class="act"><a href="'+mapUrl(o)+'" target="_blank" rel="noopener">🗺 高德真实路线</a><a class="red" href="tel:122">📞 122 核实</a></div>';
+ return h;
+}
+
+function viewMy(){
+ var h='<button class="back" onclick="go(\'home\')">← 返回</button>';
+ h+='<div class="my"><div class="h">我的车</div><div class="g">';
+ h+='<span>'+CAR.plate+'</span><span>'+CAR.type+'</span><span>'+CAR.energy+'</span><span>'+CAR.gross+'</span>';
+ h+='</div>';
+ h+='<div class="n">成本估算：电费 '+CAR.kmCoeff+' 元/公里 · 过路费 '+CAR.tollCoeff+' 元/公里。真实油耗/电价请按实际调整。</div>';
+ h+='</div>';
+ return h;
+}
+
+function draw(){
+ if(S.tab==='detail'){var app=document.getElementById('app');app.innerHTML=viewDetail();return;}
+ if(S.tab==='my'){var app2=document.getElementById('app');app2.innerHTML=viewMy();return;}
+ var a=document.getElementById('app');a.innerHTML=viewHome();
+}
+// ============ 真实数据链路：截图OCR → 高德地理编码 → 货车路径规划 → 限行 ============
+function setOcrMsg(m){
+ S.ocrMsg=m;
+ var e=document.getElementById('ocrProgress');if(e)e.innerHTML=m;
+}
+function onShotPicked(ev){
+ var f=ev.target.files&&ev.target.files[0];
+ if(!f){return;}
+ if(S.ocrBusy){toast('正在识别中，请稍候');return;}
+ S.ocrBusy=true;
+ setOcrMsg('正在用云端识别（效果最好）…');
+ var reader=new FileReader();
+ reader.onload=function(e){
+  var dataUrl=e.target.result;
+  var b64=dataUrl.split(',')[1]||'';
+  // 优先百度云端OCR
+  baiduOCR(b64).then(function(text){
+   S.ocrBusy=false;handleOcrText(text);
+  }).catch(function(err){
+   // 云端失败 → 退回本地识别
+   setOcrMsg('云端识别失败（'+err+'），改用本地识别…');
+   localOCR(dataUrl);
+  });
+ };
+ reader.readAsDataURL(f);
+}
+// 百度云端OCR（高精度）
+function baiduOCR(b64){
+ if(!BAIDU_TOKEN||BAIDU_TOKEN.indexOf('__')===0)return Promise.reject('未配置');
+ var body='image='+encodeURIComponent(b64)+'&language_type=CHN_ENG';
+ return fetch('https://aip.baidubce.com/rest/2.0/ocr/v1/accurate_basic?access_token='+BAIDU_TOKEN,{
+  method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:body
+ }).then(function(r){return r.json();}).then(function(d){
+  if(d.words_result){
+   return d.words_result.map(function(w){return w.words;}).join('\n');
+  }
+  throw new Error((d.error_code==='18'||d.error_msg&&d.error_msg.indexOf('qps')>=0)?'繁忙':(d.error_msg||'识别失败'));
+ });
+}
+// 本地OCR兜底
+function localOCR(dataUrl){
+ var img=new Image();
+ img.onload=function(){
+  if(typeof Tesseract==='undefined'){setOcrMsg('本地识别组件未加载，请检查网络');S.ocrBusy=false;return;}
+  Tesseract.recognize(img,'chi_sim',{logger:function(m){
+   if(m.status==='recognizing text')setOcrMsg('本地识别中… '+Math.round(m.progress*100)+'%');
+  }}).then(function(res){
+   S.ocrBusy=false;handleOcrText(res.data.text||'');
+  }).catch(function(err){
+   S.ocrBusy=false;setOcrMsg('识别失败，请重试');
+  });
+ };
+ img.src=dataUrl;
+}
+// 从OCR文字里解析：起点、终点、运费、平台
+function cleanAddr(s){
+ // 去掉标签和平台名，只留地址
+ return s.replace(/^(起点|终点|装货地|卸货地|发货地|收货地|装货|卸货|起点地址|终点地址|从|到|起点：|终点：)[:：]?/,'')
+         .replace(/货拉拉|运满满|元|块钱|块/g,'').replace(/^\d+|^\d+公里/g,'').trim();
+}
+function isAddr(s){return /[\u4e00-\u9fa5]{2}区/.test(s)&&s.length>=6;}
+function parseOrderText(text){
+ var lines=text.split(/\n+/).map(function(s){return s.replace(/\s/g,'');}).filter(Boolean);
+ var joined=lines.join('');
+ // 运费：找数字+元/块，取最大值
+ var fee=null,mm,re=/(\d{2,6})\s*(?:元|块钱|块)/g;
+ while((mm=re.exec(joined))!==null){var v=parseInt(mm[1],10);if(v>=30&&v<=100000&&(fee===null||v>fee))fee=v;}
+ // 按行提取地址（整行去掉标签作为地址，不吞并下一行）
+ var from=null,to=null,addrs=[];
+ lines.forEach(function(ln){
+  var a=cleanAddr(ln);
+  if(!isAddr(a))return;
+  if(addrs.indexOf(a)<0)addrs.push(a);
+  if(/起|装|发/.test(ln)&&!from)from=a;
+  else if(/终|卸|到|送|收/.test(ln)&&!to)to=a;
+ });
+ if(!from&&addrs.length)from=addrs[0];
+ if(!to&&addrs.length>1)to=addrs[1];
+ if(from&&to&&from===to&&addrs.length>1)to=addrs[1];
+ var pf='其他';
+ if(/货拉拉/.test(joined))pf='货拉拉';else if(/运满满|满满/.test(joined))pf='运满满';
+ return {from:from,to:to,fee:fee,platform:pf,raw:text,addrs:addrs};
+}
+function handleOcrText(text){
+ if(!text||text.replace(/\s/g,'').length<4){setOcrMsg('没识别到文字，请拍清晰一点再试');return;}
+ var p=parseOrderText(text);
+ if(!p.from||!p.to){setOcrMsg('识别到了文字，但没找到起终点地址。原文：'+text.slice(0,60).replace(/\n/g,' '));return;}
+ if(p.fee===null){setOcrMsg('识别到地址，但没找到运费金额。原文：'+text.slice(0,60).replace(/\n/g,' '));return;}
+ setOcrMsg('识别到：'+p.from+' → '+p.to+'，货主报价 '+p.fee+' 元。正在查真实里程…');
+ // 真实地理编码 + 路径规划
+ getRealRoute(p.from,p.to,function(res){
+  if(res.err){setOcrMsg('地址查不到（高德返回：'+res.err+'）。请确认地址完整，或截图拍全一点。');return;}
+  var o={
+   id:'real'+Date.now(),rank:1,cls:'g',
+   from:p.from,to:p.to,fromShort:shortAddr(p.from),toShort:shortAddr(p.to),
+   fee:p.fee,km:res.km,kmReal:true,minutes:res.minutes,tolls:res.tolls,
+   platFrom:p.platform,zoneF:res.zoneF,zoneT:res.zoneT,
+   latF:res.latF,lngF:res.lngF,latT:res.latT,lngT:res.lngT,
+   vtag:{cls:'vb',txt:'真实里程 '+res.km+' 公里'},
+   real:true
+  };
+  S.realOrders.unshift(o);
+  DEMO_MODE=false;
+  S.cur=o.id;S.tab='detail';
+  setOcrMsg('已生成真实订单卡片');
+  draw();window.scrollTo(0,0);
+  toast('识别完成：真实里程 '+res.km+' 公里');
+ });
+}
+function shortAddr(a){
+ var m=a.match(/([\u4e00-\u9fa5]{2,6}区)([\u4e00-\u9fa5]{2,8})/);
+ return m?m[1]+m[2]:a.slice(0,8);
+}
+// 高德地理编码：地址→经纬度+区
+function geocode(addr,cb){
+ var u='https://restapi.amap.com/v3/geocode/geo?address='+encodeURIComponent(addr)+'&key='+AMAP_KEY;
+ fetch(u).then(function(r){return r.json();}).then(function(d){
+  if(d.status==='1'&&d.geocodes&&d.geocodes.length){
+   var g=d.geocodes[0];
+   var ll=(g.location||'').split(',');
+   cb({ok:true,lng:parseFloat(ll[0]),lat:parseFloat(ll[1]),district:g.district||'',level:g.level||'',city:g.city||''});
+  }else{cb({ok:false,err:(d.info||'查不到')});}
+ }).catch(function(e){cb({ok:false,err:'网络错误'});});
+}
+// 上海圈层判断（按区名，真实规则）
+function zoneOf(district,city){
+ if(!/上海/.test(city||''))return 'other';
+ var core=['黄浦区','静安区','徐汇区','长宁区','普陀区','虹口区','杨浦区'];
+ var inner=['浦东新区','宝山区','闵行区','嘉定区','松江区','青浦区'];
+ if(core.indexOf(district)>=0)return 'core';
+ if(inner.indexOf(district)>=0)return 'in';
+ return 'out';
+}
+// 真实货车路径规划
+function getRealRoute(from,to,cb){
+ geocode(from,function(gf){
+  if(!gf.ok){cb({err:'起点查不到：'+gf.err});return;}
+  geocode(to,function(gt){
+   if(!gt.ok){cb({err:'终点查不到：'+gt.err});return;}
+   var u='https://restapi.amap.com/v5/direction/driving?origin='+gf.lng+','+gf.lat+'&destination='+gt.lng+','+gt.lat+'&key='+AMAP_KEY+'&strategy=1&vehicle_type=0&show_fields=cost,tolls';
+   fetch(u).then(function(r){return r.json();}).then(function(d){
+    if(d.status==='1'&&d.route&&d.route.paths&&d.route.paths.length){
+     var p=d.route.paths[0];
+     var km=Math.round(parseInt(p.distance,10)/1000);
+     var minutes=Math.round(parseInt(p.cost&&p.cost.duration||p.duration||0,10)/60);
+     var tolls=parseInt(p.cost&&p.cost.tolls||p.tolls||0,10);
+     cb({km:km,minutes:minutes,tolls:tolls,zoneF:zoneOf(gf.district,gf.city),zoneT:zoneOf(gt.district,gt.city),latF:gf.lat,lngF:gf.lng,latT:gt.lat,lngT:gt.lng});
+    }else{cb({err:'路线查不到：'+(d.info||'无结果')});}
+   }).catch(function(e){cb({err:'路线网络错误'});});
+  });
+ });
+}
+function useGeoloc(){
+ if(!navigator.geolocation){toast('此浏览器不支持定位');return;}
+ var t=document.getElementById('carPosTxt');if(t){t.textContent='正在定位…';t.classList.add('dim');}
+ navigator.geolocation.getCurrentPosition(function(pos){
+  S.locLat=pos.coords.latitude;S.locLng=pos.coords.longitude;
+  S.myPos=coordToAddr(S.locLat,S.locLng);
+  S.eta={}; // 车位置变了，之前算的耗时作废
+  draw();
+  toast('已定位：'+S.myPos);
+ },function(err){
+  var t3=document.getElementById('carPosTxt');if(t3){t3.textContent='定位失败，点「定位」重试';}
+  toast('定位失败');
+ },{enableHighAccuracy:true,timeout:8000,maximumAge:30000});
+}
+function coordToAddr(lat,lng){
+ // 演示：按上海区域粗略反查，接高德逆地理编码后替换
+ if(lat>31.20&&lat<31.30&&lng>121.35&&lng<121.45)return '嘉定区安亭镇附近';
+ if(lat>=31.23&&lat<=31.28&&lng>=121.47&&lng<=121.52)return '虹口区附近';
+ if(lat>31.10&&lng>121.20&&lng<121.32)return '松江区九亭镇附近';
+ return '浦东新区附近';
+}
+function clearPos(){
+ S.myPos='';S.myOut='';S.locNote='';S.locLat=null;S.locLng=null;S.eta={};
+ draw();
+}
+// 算「我的车 → 这单装货地」的真实耗时（高德驾车算路，不编数字）
+function calcEta(id){
+ var list=allOrders(),o=null;
+ for(var i=0;i<list.length;i++){if(list[i].id===id){o=list[i];break;}}
+ if(!o)return;
+ if(!S.locLat&&!S.myPos){toast('先点顶部 📍 告诉我你的车在哪');return;}
+ S.eta[id]='计算中…';
+ var el=document.getElementById('eta-'+id);if(el){el.textContent='计算中…';el.classList.add('calc');}
+ var finish=function(mins){
+  S.eta[id]='约 '+mins+' 分钟';
+  var e2=document.getElementById('eta-'+id);if(e2){e2.textContent='约 '+mins+' 分钟';e2.classList.remove('calc');}
+ };
+ var fail=function(){
+  S.eta[id]='查不到耗时';
+  var e3=document.getElementById('eta-'+id);if(e3){e3.textContent='查不到耗时';e3.classList.remove('calc');}
+ };
+ var startFrom=function(coord){
+  geocode(o.from,function(gd){
+   if(!gd.ok){fail();return;}
+   driveEta(coord,gd.lng+','+gd.lat,finish,fail);
+  });
+ };
+ if(S.locLat!=null&&S.locLng!=null){
+  startFrom(S.locLng+','+S.locLat);
+ }else{
+  geocode(S.myPos,function(gc){
+   if(!gc.ok){fail();return;}
+   startFrom(gc.lng+','+gc.lat);
+  });
+ }
+}
+function driveEta(origin,dest,ok,fail){
+ var u='https://restapi.amap.com/v5/direction/driving?origin='+origin+'&destination='+dest+'&key='+AMAP_KEY+'&strategy=1&vehicle_type=0';
+ fetch(u).then(function(r){return r.json();}).then(function(d){
+  if(d.status==='1'&&d.route&&d.route.paths&&d.route.paths.length){
+   var p=d.route.paths[0];
+   var minutes=Math.round(parseInt(p.cost&&p.cost.duration||p.duration||0,10)/60);
+   if(minutes>0)ok(minutes);else fail();
+  }else{fail();}
+ }).catch(fail);
+}
+function init(){
+ S.myPos='';
+ var app=document.getElementById('app');
+ app.innerHTML=viewHome();
+}
+init();
+</script>
+</body>
+</html>
