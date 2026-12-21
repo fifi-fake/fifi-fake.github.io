@@ -133,7 +133,19 @@ body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;backgr
 .pin-note{font-size:11px;color:#9aa8b8;margin-top:10px;line-height:1.5;}
 .upload-btn{width:100%;background:#123c6e;color:#fff;border:none;border-radius:12px;padding:14px;font-size:15px;font-weight:800;margin-bottom:10px;}
 .upload-btn small{display:block;font-weight:400;font-size:11px;opacity:.8;margin-top:3px;}
-.hint{font-size:12px;color:#9aa8b8;text-align:center;margin:6px 0 12px;line-height:1.6;}
+.hint{font-size:13px;color:#7c8798;text-align:center;margin:6px 0 12px;line-height:1.6;}
+.hint.ok{color:#0f8a4d;font-weight:800;background:#e8f8ef;border-radius:10px;padding:9px 12px;}
+.hint.err{color:#c9302c;font-weight:800;background:#fdeaea;border-radius:10px;padding:9px 12px;}
+.clr-btn{display:block;margin:-4px auto 12px;background:none;border:none;color:#9aa8b8;font-size:12px;text-decoration:underline;padding:4px 8px;}
+/* AI 分析中：大号醒目提示 */
+.ai-box{margin:10px 0 14px;background:#123c6e;color:#fff;border-radius:16px;padding:22px 16px;text-align:center;box-shadow:0 8px 22px rgba(18,60,110,.28);}
+.ai-spin{width:40px;height:40px;border:4px solid rgba(255,255,255,.28);border-top-color:#fff;border-radius:50%;margin:0 auto 12px;animation:aispin .85s linear infinite;}
+@keyframes aispin{to{transform:rotate(360deg)}}
+.ai-title{font-size:25px;font-weight:900;letter-spacing:1px;line-height:1.3;}
+.ai-msg{font-size:17px;font-weight:800;margin-top:10px;line-height:1.5;color:#ffe08a;word-break:break-all;}
+.ai-sub{font-size:13px;opacity:.78;margin-top:10px;line-height:1.55;}
+.upload-btn.busy{background:#8a9bb0;}
+.upload-btn.busy small{opacity:.7;}
 .tabs{display:flex;background:#fff;border-radius:12px;padding:4px;box-shadow:0 2px 8px rgba(20,50,90,.06);margin-bottom:12px;}
 .tabs .tab{flex:1;text-align:center;padding:10px;font-size:13px;font-weight:700;color:#5a6b80;border-radius:9px;border:none;background:transparent;}
 .tabs .tab.on{background:#123c6e;color:#fff;}
@@ -337,12 +349,20 @@ function viewHome(){
  var h='<div class="top">';
  h+='<div class="t1">🚚 接单军师</div>';
  h+='<div class="t2">'+CAR.plate+' · '+CAR.type+' · '+CAR.energy+' · '+CAR.gross+'</div>';
- h+='<div class="ver">'+(S.realOrders.length?'真实数据 · 高德货车算路 + 官方限行规则':'演示版 · 下面为示例单，上传截图即得真实数据')+'</div>';
+ var vtxt=S.realOrders.length?'真实数据 · 高德货车算路 + 官方限行规则':'还没传过截图 · 下面为示例单';
+ h+='<div class="ver">'+vtxt+'</div>';
  h+='</div>';
- // 上传截图入口（真实OCR）
+ // 上传截图入口（AI 看图）
  h+='<input type="file" id="shotInput" accept="image/*" style="display:none" onchange="onShotPicked(event)">';
- h+='<button class="upload-btn" onclick="document.getElementById(\'shotInput\').click()">📷 上传派单截图<small>AI 看图认出起点、终点、货主报价，再算高德真实里程</small></button>';
- h+='<div class="hint" id="ocrProgress">'+(S.ocrMsg||'也可以点下面示例单先看效果')+'</div>';
+ if(S.ocrBusy){
+  h+='<button class="upload-btn busy" disabled>🤖 AI 正在分析中…<small>识别完自动跳到这页的卡片列表</small></button>';
+  h+='<div class="ai-box"><div class="ai-spin"></div><div class="ai-title">🤖 AI 正在分析截图…</div><div class="ai-msg" id="ocrMsg">'+S.ocrMsg+'</div><div class="ai-sub">一般 5～15 秒：先认起点终点和货主报价，再查高德真实里程和过路费</div></div>';
+ }else{
+  h+='<button class="upload-btn" onclick="document.getElementById(\'shotInput\').click()">📷 上传派单截图<small>AI 看图认出起点、终点、货主报价，再算高德真实里程</small></button>';
+  var msgCls=S.ocrMsg?(/^已(识别|载入)/.test(S.ocrMsg)?' ok':(/^(识别失败|没算成|图片读取失败)/.test(S.ocrMsg)?' err':'')):'';
+  h+='<div class="hint'+msgCls+'" id="ocrMsg">'+(S.ocrMsg||'也可以点下面示例单先看效果')+'</div>';
+ }
+ if(S.realOrders.length){h+='<button class="clr-btn" onclick="clearOrders()">清空这些单，重新传一张</button>';}
  // 我的车位置（一行，轻量）
  h+='<div class="carpos-bar"><span class="cp-ico">📍</span><span class="cp-txt'+(S.myPos?'':' dim')+'" id="carPosTxt">'+(S.myPos||'我的车在哪？点右边「定位」')+'</span><button class="cp-btn" onclick="useGeoloc()">定位</button><button class="cp-btn ghost" onclick="clearPos()">清除</button></div>';
  // 订单列表
@@ -492,7 +512,31 @@ function matchVehicle(v){
 }
 function setOcrMsg(m){
  S.ocrMsg=m;
- var e=document.getElementById('ocrProgress');if(e)e.innerHTML=m;
+ var e=document.getElementById('ocrMsg');if(e)e.innerHTML=m;
+}
+// 把识别好的真实单存到本机（换页/关掉再打开都还在），不再每次进来都是示例单
+var STORE_KEY='jd_real_orders_v1';
+function saveOrders(){
+ try{localStorage.setItem(STORE_KEY,JSON.stringify({t:Date.now(),list:S.realOrders}));}catch(e){}
+}
+function loadOrders(){
+ try{
+  var raw=localStorage.getItem(STORE_KEY);if(!raw)return false;
+  var d=JSON.parse(raw);
+  if(d&&d.list&&d.list.length){
+   S.realOrders=d.list;DEMO_MODE=false;
+   var when='';
+   if(d.t){var dd=new Date(d.t);when='（'+(dd.getMonth()+1)+'月'+dd.getDate()+'日 '+(dd.getHours()<10?'0':'')+dd.getHours()+':'+(dd.getMinutes()<10?'0':'')+dd.getMinutes()+' 识别）';}
+   S.ocrMsg='已载入上次上传的 '+d.list.length+' 单真实数据'+when;
+   return true;
+  }
+ }catch(e){}
+ return false;
+}
+function clearOrders(){
+ try{localStorage.removeItem(STORE_KEY);}catch(e){}
+ S.realOrders=[];S.ocrMsg='';S.tab='home';S.cur=null;S.eta={};DEMO_MODE=true;
+ draw();window.scrollTo(0,0);toast('已清空，重新传截图即可');
 }
 // 手机拍的原图太大 → 压到最长边1600px的JPEG再传，快且省额度
 function shrinkImg(dataUrl,cb){
@@ -569,20 +613,24 @@ function onShotPicked(ev){
  try{ev.target.value='';}catch(e){}
  if(S.ocrBusy){toast('正在识别中，请稍候');return;}
  S.ocrBusy=true;
- setOcrMsg('AI 看图识别中（一般 3～8 秒）…');
+ S.ocrMsg='正在上传图片…';
+ draw(); // 立刻重画，把大号「AI 正在分析」提示显示出来
+ setOcrMsg('正在上传图片…');
  var reader=new FileReader();
  reader.onload=function(e){
   shrinkImg(e.target.result,function(b64,mime){
+   setOcrMsg('图看清了，AI 正在逐字识别订单…');
    vlRead(mime,b64).then(function(list){
     if(!list.length)throw new Error('图里没找到完整的起点和终点');
     buildRealOrders(list);
    }).catch(function(err){
     S.ocrBusy=false;
     setOcrMsg('识别失败：'+esc(err&&err.message||'未知错误')+'。再传一次试试，或把截图截清楚点。');
+    draw();
    });
   });
  };
- reader.onerror=function(){S.ocrBusy=false;setOcrMsg('图片读取失败，请重选');};
+ reader.onerror=function(){S.ocrBusy=false;setOcrMsg('图片读取失败，请重选');draw();};
  reader.readAsDataURL(f);
 }
 // 每一单都走：高德地理编码 → 货车路径规划 → 真实里程/耗时/过路费 → 圈层限行
@@ -591,11 +639,12 @@ function buildRealOrders(list){
  var n=list.length,ok=[],bad=[],i=0;
  var finish=function(){
   S.ocrBusy=false;
-  if(!ok.length){setOcrMsg('没算成：'+esc(bad.join('；')));return;}
-  S.realOrders=ok;DEMO_MODE=false;
+  if(!ok.length){setOcrMsg('没算成：'+esc(bad.join('；')));draw();return;}
+  S.realOrders=ok;DEMO_MODE=false;S.cur=null;S.eta={};
   rankReal(ok);
+  saveOrders();
   var extra=bad.length?'；另有 '+bad.length+' 单没算成：'+bad.join('；'):'';
-  if(ok.length===1){S.cur=ok[0].id;S.tab='detail';}else{S.tab='home';}
+  S.tab='home'; // 识别完一律回卡片列表页，不跳详情
   setOcrMsg('已识别 '+ok.length+' 单，里程/过路费是高德真实算的'+esc(extra));
   draw();window.scrollTo(0,0);
   var allNo=ok.every(function(o){return o.vehState==='no';});
@@ -844,6 +893,7 @@ function driveEta(origin,dest,ok,fail){
 }
 function init(){
  S.myPos='';
+ loadOrders(); // 上次传过的单子直接接着显示，不再回到示例单
  var app=document.getElementById('app');
  app.innerHTML=viewHome();
 }
