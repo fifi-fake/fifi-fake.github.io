@@ -752,12 +752,15 @@ function calcEta(id){
  });
 }
 function driveEta(origin,dest,ok,fail){
- var u='https://restapi.amap.com/v5/direction/driving?origin='+origin+'&destination='+dest+'&key='+AMAP_KEY+'&strategy=1&vehicle_type=0';
+ // 注意：v5接口不带 show_fields=cost 时不会返回耗时(duration)，必须带上
+ var u='https://restapi.amap.com/v5/direction/driving?origin='+origin+'&destination='+dest+'&key='+AMAP_KEY+'&strategy=1&vehicle_type=0&show_fields=cost';
  amapGet(u,function(d){
   if(d&&d.status==='1'&&d.route&&d.route.paths&&d.route.paths.length){
    var p=d.route.paths[0];
-   var minutes=Math.round(parseInt(p.cost&&p.cost.duration||p.duration||0,10)/60);
-   if(minutes>0){ok(minutes);return;}
+   var mins=Math.round(parseInt(p.cost&&p.cost.duration||p.duration||0,10)/60);
+   if(mins>0){ok(mins);return;}
+   fail('高德只给了距离没给耗时，稍后再点');
+   return;
   }
   var info=String((d&&d.info)||'');
   if(/CUQPS|QPS|EXCEEDED|LIMIT/i.test(info)){fail('高德限流了，过几秒再点一次');return;}
