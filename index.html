@@ -352,7 +352,7 @@ function viewHome(){
   var r=ruleOf(o),toll=tollOf(o),elec=elecOf(o.km),net=netOf(o);
   var kmSrc=o.kmReal?'真实里程':'里程';
   h+='<div class="order '+o.cls+'">';
-  h+='<div class="rankrow"><span class="rank r'+o.rank+'">第 '+o.rank+' 推荐</span>'+(o.vtag?'<span class="verdict-tag '+o.vtag.cls+'">'+o.vtag.txt+'</span>':'')+'</div>';
+  h+='<div class="rankrow"><span class="rank r'+o.rank+'">'+(o.vehState==='no'?'不推荐':'第 '+o.rank+' 推荐')+'</span>'+(o.vtag?'<span class="verdict-tag '+o.vtag.cls+'">'+o.vtag.txt+'</span>':'')+'</div>';
   h+='<div class="rt">'+o.fromShort+' <span class="ar">→</span> '+o.toShort+'<span class="addr">'+o.from+'<br>→ '+o.to+'</span></div>';
   h+='<div class="meta">';
   h+='<span class="mchip">货主报价 <b>'+o.fee+'</b> 元</span>';
@@ -582,7 +582,9 @@ function buildRealOrders(list){
   if(ok.length===1){S.cur=ok[0].id;S.tab='detail';}else{S.tab='home';}
   setOcrMsg('已识别 '+ok.length+' 单，里程/过路费是高德真实算的'+esc(extra));
   draw();window.scrollTo(0,0);
-  toast(ok.length>1?('识别到 '+ok.length+' 单，已排好顺序'):('识别完成：真实里程 '+ok[0].km+' 公里'));
+  var allNo=ok.every(function(o){return o.vehState==='no';});
+  if(allNo)toast('这 '+ok.length+' 单车型都不符，你的车接不了');
+  else toast(ok.length>1?('识别到 '+ok.length+' 单，已排好顺序'):('识别完成：真实里程 '+ok[0].km+' 公里'));
  };
  // 逐单串行查（免费高德Key并发有限制，一起发会被限流）
  var next=function(){
