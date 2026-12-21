@@ -147,6 +147,7 @@ body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;backgr
 .my .n{font-size:12px;color:#9aa8b8;margin-top:10px;line-height:1.6;}
 .vchip{font-size:13px;color:#4a5a6e;margin:8px 0 0;line-height:1.5;}
 .vchip b{color:#123c6e;}
+.srch{display:inline-block;margin-top:8px;background:#eaf1fb;color:#123c6e;border-radius:10px;padding:9px 14px;font-size:14px;font-weight:800;text-decoration:none;}
 .vwarn{font-size:13px;color:#b36900;background:#fff6e6;border-radius:10px;padding:8px 10px;margin-top:6px;line-height:1.55;font-weight:700;}
 </style>
 </head>
@@ -268,7 +269,7 @@ function toggleTalk(ev,id){
  if(!e)return;
  e.classList.toggle('show');
 }
-var S={tab:'home',cur:null,myPos:'',myOut:'',locNote:'',locLat:null,locLng:null,tipIdx:{},ocrMsg:'',realOrders:[],ocrBusy:false,eta:{}};
+var S={tab:'home',cur:null,myPos:'',myOut:'',locNote:'',locLat:null,locLng:null,posCoord:'',tipIdx:{},ocrMsg:'',realOrders:[],ocrBusy:false,eta:{}};
 
 function toast(t){var e=document.getElementById('toast');if(!e)return;e.textContent=t;e.classList.add('show');setTimeout(function(){e.classList.remove('show');},1800);}
 function go(t){S.tab=t;draw();window.scrollTo(0,0);}
@@ -363,10 +364,11 @@ function viewHome(){
   h+='</div>';
   h+='<div class="lim '+r.lv+'"><span class="dot"></span>'+r.big+' · '+r.txt+'</div>';
   if(o.vehicle){
-   h+='<div class="vchip">图上车型：<b>'+esc(o.vehicle)+'</b>'+(o.cargo?' · 货物：'+esc(o.cargo):'')+'</div>';
-   var mm=o.vehicle.match(/(\d+(?:\.\d+)?)\s*米/);
-   if(mm&&parseFloat(mm[1])>=4.2){h+='<div class="vwarn">⚠ 图上要「'+esc(o.vehicle)+'」，比你的车大（你是蓝牌轻货），接前先确认装不装得下</div>';}
+   h+='<div class="vchip">图上要求：<b>'+esc(o.vehicle)+'</b>'+(o.cargo?' · 货物：'+esc(o.cargo):'')+'</div>';
   }
+  if(o.vehState==='no'){h+='<div class="vwarn">✕ '+esc(o.vehWhy)+'。这单别抢，抢了也拉不走</div>';}
+  else if(o.vehState==='unknown'&&o.vehicle){h+='<div class="vchip" style="color:#b36900">车型要确认：'+esc(o.vehWhy)+'</div>';}
+  else if(o.vehState==='ok'&&o.vehicle){h+='<div class="vchip" style="color:#0f8a4d">✓ 车型对得上，你能拉</div>';}
   h+='<div class="eta-row"><button class="eta-btn" onclick="calcEta(\''+o.id+'\')">⏱ 算到这里的时间</button><span class="eta-val'+(S.eta[o.id]&&S.eta[o.id].indexOf('计算')>=0?' calc':'')+'" id="eta-'+o.id+'">'+(S.eta[o.id]||'')+'</span></div>';
   h+=tipsHtml(o);
   h+='<button class="detail-btn" onclick="openDetail(\''+o.id+'\')">点进去看导航图 <span class="arr">▾</span></button>';
@@ -393,7 +395,9 @@ function viewDetail(){
   h+='<div class="rule no"><span class="m">!</span>这单在上海市以外，当地限行规则<b>没有收录</b>，别当成不限行。</div>';
   h+='<div class="rule no"><span class="m">✕</span>多数城市对货车有「时段禁行 / 高架禁货 / 限行区域」，接前必须核实。</div>';
   h+='<div class="rule"><span class="m">☎</span>核实渠道：打 <a href="tel:122">122</a> 问当地交警，或查目的城市交警公众号。</div>';
-  h+='<div class="src">说明：本页只收录了上海市的限行规则；外地说「查不到」就是查不到，不给你编。</div>';
+  var city=(o.cityT||'').replace(/市$/,'');
+  if(city){h+='<a class="srch" href="https://www.baidu.com/s?wd='+encodeURIComponent(city+' 货车限行规定')+'" target="_blank" rel="noopener">🔎 查「'+esc(city)+'」货车限行规定</a>';}
+  h+='<div class="src">说明：免费的限行数据只有上海这一份（已收录）；外地不编，说查不到就是查不到。点上面按钮可看当地交警最新通告。</div>';
  }else{
   var rules=[];
   if(o.zoneT==='core'){rules.push(['no','内环内（东大名路一带）：外省号牌货运机动车 7:00–20:00 禁止通行']);}
@@ -457,6 +461,24 @@ var VL_PROMPT='这是货运司机接单的截图（货拉拉/运满满等平台�
  +'规则：地名一个字都不能认错；看不清或不存在的字段一律填null，绝对不要猜测或编造；图上只有1单就输出只含1个对象的数组。';
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
 function shortText(a){a=String(a||'').replace(/\s+/g,'');return a.length>12?a.slice(0,12)+'…':a;}
+
+// 车型匹配：我们的车＝蓝牌轻货「大面」（多拉大面，封闭厢式面包车）
+// 判定：ok=能接 / no=接不了 / unknown=图上没写清，要问一句
+function matchVehicle(v){
+ var t=String(v||'').replace(/\s+/g,'');
+ if(!t)return {state:'unknown',why:'图上没写要什么车'};
+ if(/不限|全部车型|任何车型/.test(t))return {state:'ok',why:'货主不限车型'};
+ var m=t.match(/(\d+(?:\.\d+)?)\s*米/);
+ if(m){
+  var len=parseFloat(m[1]);
+  if(len<=3.5)return {state:'ok',why:''};
+  if(len<=4.5&&/面|微面|封闭|小货/.test(t))return {state:'ok',why:''};
+  return {state:'no',why:'对方要 '+m[0]+' 的车（'+t+'），你的车是大面（蓝牌轻货），装不下'};
+ }
+ if(/小面|中面|大面|面包|微面|封闭货车|小型货车|小货车|轻货|小货/.test(t))return {state:'ok',why:''};
+ if(/依维柯|中货|中型货车|大货|重型|重货|平板|高栏|栏板|厢式|冷藏|保温|半挂|爬梯|自卸|罐|危化|随车吊|吊车|飞翼|勾机/.test(t))return {state:'no',why:'对方要「'+t+'」，你的车是大面（蓝牌轻货），车型不符'};
+ return {state:'unknown',why:'图上写「'+t+'」，认不准是不是你的车，接前问一句'};
+}
 function setOcrMsg(m){
  S.ocrMsg=m;
  var e=document.getElementById('ocrProgress');if(e)e.innerHTML=m;
@@ -575,8 +597,9 @@ function buildRealOrders(list){
    else{
     ok.push({id:'r'+Date.now()+'_'+idx,rank:0,cls:'b',from:it.from,to:it.to,fromShort:shortAddr(it.from),toShort:shortAddr(it.to),
      fee:it.fee,km:res.km,kmReal:true,minutes:res.minutes,tolls:res.tolls,zoneF:res.zoneF,zoneT:res.zoneT,
-     latF:res.latF,lngF:res.lngF,latT:res.latT,lngT:res.lngT,
-     vehicle:it.vehicle,cargo:it.cargo,real:true});
+     latF:res.latF,lngF:res.lngF,latT:res.latT,lngT:res.lngT,cityT:res.cityT||'',
+     vehicle:it.vehicle,cargo:it.cargo,real:true,
+     vehState:matchVehicle(it.vehicle).state,vehWhy:matchVehicle(it.vehicle).why});
    }
    setTimeout(next,250);
   });
@@ -585,25 +608,31 @@ function buildRealOrders(list){
 }
 // 排序：限行的排最后；其余按「每公里到手」从高到低
 function rankReal(list){
- list.forEach(function(o){o._lim=(ruleOf(o).lv==='no')?1:0;o._per=o.km?netOf(o)/o.km:0;o._net=netOf(o);});
+ list.forEach(function(o){
+  o._lim=(ruleOf(o).lv==='no')?1:0;
+  o._veh=(o.vehState==='no')?1:0;
+  o._per=o.km?netOf(o)/o.km:0;
+  o._net=netOf(o);
+ });
  list.sort(function(a,b){
-  if(a._lim!==b._lim)return a._lim-b._lim;
-  if(b._per!==a._per)return b._per-a._per;
+  if(a._veh!==b._veh)return a._veh-b._veh;         // 车型不符的排最后
+  if(a._lim!==b._lim)return a._lim-b._lim;         // 限行的排后面
+  if(b._per!==a._per)return b._per-a._per;         // 其余按每公里到手
   return b._net-a._net;
  });
  list.forEach(function(o,i){
   o.rank=i+1;
   var r=ruleOf(o),per=o._per,tag;
-  if(o._lim){o.cls='o';tag=r.big+'，白天进不去';}
+  if(o._veh){o.cls='r';tag='✕ 车型不符，接不了';}
+  else if(o._lim){o.cls='o';tag=r.big+'，白天进不去';}
   else if(per<1.0){o.cls='r';tag='✗ 每公里'+per.toFixed(1)+'元，不划算';}
   else if(i===0){o.cls='g';tag='✓ 最划算，建议接';}
   else {o.cls='b';tag='可跑 · 每公里'+per.toFixed(1)+'元';}
-  if(i===0&&r.lv==='wait')tag+='（限行未收录，接前打122问）';
-  o.vtag={cls:tag.indexOf('✗')===0?'vr':(tag.indexOf('✓')===0?'vg':(o._lim?'vo':'vb')),txt:tag};
-  delete o._lim;delete o._per;delete o._net;
+  if(i===0&&r.lv==='wait'&&!o._veh)tag+='（限行未收录，接前打122问）';
+  o.vtag={cls:tag.indexOf('✗')===0||tag.indexOf('✕')===0?'vr':(tag.indexOf('✓')===0?'vg':(o._lim?'vo':'vb')),txt:tag};
+  delete o._lim;delete o._veh;delete o._per;delete o._net;
  });
 }
-
 function shortAddr(a){
  var s=String(a||'').replace(/\s+/g,'');
  var m=s.match(/([\u4e00-\u9fa5]{2,5}(?:区|县))([\u4e00-\u9fa5]{2,6})/);
@@ -657,7 +686,7 @@ function getRealRoute(from,to,cb){
      var km=Math.round(parseInt(p.distance,10)/1000);
      var minutes=Math.round(parseInt(p.cost&&p.cost.duration||p.duration||0,10)/60);
      var tolls=parseInt(p.cost&&p.cost.tolls||p.tolls||0,10);
-     cb({km:km,minutes:minutes,tolls:tolls,zoneF:zoneOf(gf.district,gf.city),zoneT:zoneOf(gt.district,gt.city),latF:gf.lat,lngF:gf.lng,latT:gt.lat,lngT:gt.lng});
+     cb({km:km,minutes:minutes,tolls:tolls,zoneF:zoneOf(gf.district,gf.city),zoneT:zoneOf(gt.district,gt.city),cityT:gt.city||'',latF:gf.lat,lngF:gf.lng,latT:gt.lat,lngT:gt.lng});
     }else{cb({err:'路线查不到：'+(d.info||'无结果')});}
    });
   });
@@ -668,7 +697,7 @@ function useGeoloc(){
  var t=document.getElementById('carPosTxt');if(t){t.textContent='正在定位…';t.classList.add('dim');}
  navigator.geolocation.getCurrentPosition(function(pos){
   S.locLat=pos.coords.latitude;S.locLng=pos.coords.longitude;
-  S.eta={}; // 车位置变了，之前算的耗时作废
+  S.posCoord='';S.eta={}; // 车位置变了，之前算的耗时作废
   S.myPos='已定位（'+S.locLat.toFixed(3)+','+S.locLng.toFixed(3)+'）';
   draw();
   toast('已定位，正在查这是哪…');
@@ -683,54 +712,56 @@ function useGeoloc(){
    }else{toast('已定位（地址没查到，仍可用）');}
   });
  },function(err){
-  var t3=document.getElementById('carPosTxt');if(t3){t3.textContent='定位失败，点「定位」重试';}
-  toast('定位失败');
+  var t3=document.getElementById('carPosTxt');
+  var a=window.prompt('定位没成功（没给权限或没信号）。\n直接输入你现在在哪（例：济南市历下区）：',S.myPos||'');
+  if(a&&a.replace(/\s/g,'')){S.myPos=a.trim();S.locLat=null;S.locLng=null;S.posCoord='';S.eta={};draw();toast('已按你输入的地址算时间');}
+  else if(t3){t3.textContent='定位失败，点「定位」重试';t3.classList.add('dim');}
  },{enableHighAccuracy:true,timeout:8000,maximumAge:30000});
 }
 function clearPos(){
- S.myPos='';S.myOut='';S.locNote='';S.locLat=null;S.locLng=null;S.eta={};
+ S.myPos='';S.myOut='';S.locNote='';S.locLat=null;S.locLng=null;S.posCoord='';S.eta={};
  draw();
 }
 // 算「我的车 → 这单装货地」的真实耗时（高德驾车算路，不编数字）
 function calcEta(id){
- var list=allOrders(),o=null;
- for(var i=0;i<list.length;i++){if(list[i].id===id){o=list[i];break;}}
+ var o=findOrder(id);
  if(!o)return;
- if(!S.locLat&&!S.myPos){toast('先点顶部 📍 告诉我你的车在哪');return;}
- S.eta[id]='计算中…';
- var el=document.getElementById('eta-'+id);if(el){el.textContent='计算中…';el.classList.add('calc');}
- var finish=function(mins){
-  S.eta[id]='约 '+mins+' 分钟';
-  var e2=document.getElementById('eta-'+id);if(e2){e2.textContent='约 '+mins+' 分钟';e2.classList.remove('calc');}
+ if(S.locLat==null&&!S.myPos){toast('先点上面的「定位」，告诉我车在哪');window.scrollTo(0,0);return;}
+ var el=document.getElementById('eta-'+id);
+ S.eta[id]='计算中…';if(el){el.textContent='计算中…';el.classList.add('calc');}
+ var done=function(txt){S.eta[id]=txt;var e=document.getElementById('eta-'+id);if(e){e.textContent=txt;e.classList.remove('calc');}};
+ var run=function(origin,dest){
+  driveEta(origin,dest,function(mins){done('约 '+mins+' 分钟');},function(r){done(r);});
  };
- var fail=function(){
-  S.eta[id]='查不到耗时';
-  var e3=document.getElementById('eta-'+id);if(e3){e3.textContent='查不到耗时';e3.classList.remove('calc');}
- };
- var startFrom=function(coord){
-  geocode(o.from,function(gd){
-   if(!gd.ok){fail();return;}
-   driveEta(coord,gd.lng+','+gd.lat,finish,fail);
-  });
- };
- if(S.locLat!=null&&S.locLng!=null){
-  startFrom(S.locLng+','+S.locLat);
- }else{
+ var withDest=function(dest){
+  if(S.locLat!=null&&S.locLng!=null){run(S.locLng.toFixed(6)+','+S.locLat.toFixed(6),dest);return;}
+  if(S.posCoord){run(S.posCoord,dest);return;}
   geocode(S.myPos,function(gc){
-   if(!gc.ok){fail();return;}
-   startFrom(gc.lng+','+gc.lat);
+   if(!gc.ok){done('没算出来：当前位置的地址查不到，重新定位一下');return;}
+   S.posCoord=gc.lng.toFixed(6)+','+gc.lat.toFixed(6);
+   run(S.posCoord,dest);
   });
- }
+ };
+ // 真实单识别时已经拿到装货地坐标，直接用；示例单才去查
+ if(o.lngF!=null&&o.latF!=null){withDest(o.lngF.toFixed(6)+','+o.latF.toFixed(6));return;}
+ geocode(o.from,function(gd){
+  if(!gd.ok){done('没算出来：装货地地址查不到');return;}
+  withDest(gd.lng.toFixed(6)+','+gd.lat.toFixed(6));
+ });
 }
 function driveEta(origin,dest,ok,fail){
  var u='https://restapi.amap.com/v5/direction/driving?origin='+origin+'&destination='+dest+'&key='+AMAP_KEY+'&strategy=1&vehicle_type=0';
- fetch(u).then(function(r){return r.json();}).then(function(d){
-  if(d.status==='1'&&d.route&&d.route.paths&&d.route.paths.length){
+ amapGet(u,function(d){
+  if(d&&d.status==='1'&&d.route&&d.route.paths&&d.route.paths.length){
    var p=d.route.paths[0];
    var minutes=Math.round(parseInt(p.cost&&p.cost.duration||p.duration||0,10)/60);
-   if(minutes>0)ok(minutes);else fail();
-  }else{fail();}
- }).catch(fail);
+   if(minutes>0){ok(minutes);return;}
+  }
+  var info=String((d&&d.info)||'');
+  if(/CUQPS|QPS|EXCEEDED|LIMIT/i.test(info)){fail('高德限流了，过几秒再点一次');return;}
+  if(!info||info==='OK')fail('高德没返回路线');
+  else fail('高德返回：'+info);
+ });
 }
 function init(){
  S.myPos='';
