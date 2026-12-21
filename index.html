@@ -357,6 +357,7 @@ function viewHome(){
   h+='<div class="meta">';
   h+='<span class="mchip">货主报价 <b>'+o.fee+'</b> 元</span>';
   h+='<span class="mchip">'+kmSrc+' <b>'+o.km+'</b> 公里</span>';
+  if(o.kmHint)h+='<span class="mchip">平台标 <b>'+o.kmHint+'</b> 公里</span>';
   h+='<span class="mchip">过路费 <b>'+toll+'</b> 元'+(o.kmReal?'（真实）':'')+'</span>';
   h+='<span class="mchip">电费 <b>'+elec+'</b> 元</span>';
   h+='<span class="mchip">到手 <b>'+net+'</b> 元</span>';
@@ -366,6 +367,7 @@ function viewHome(){
   if(o.vehicle){
    h+='<div class="vchip">图上要求：<b>'+esc(o.vehicle)+'</b>'+(o.cargo?' · 货物：'+esc(o.cargo):'')+'</div>';
   }
+  if(o.kmBad){h+='<div class="vwarn">⚠ 平台上标 '+o.kmHint+' 公里，高德却算出 '+o.km+' 公里，差太多——地名八成认到别处了（或图上数字没认对）。这单先别按这个数算账，点进去核对地址。</div>';}
   if(o.vehState==='no'){h+='<div class="vwarn">✕ '+esc(o.vehWhy)+'。这单别抢，抢了也拉不走</div>';}
   else if(o.vehState==='unknown'&&o.vehicle){h+='<div class="vchip" style="color:#b36900">车型要确认：'+esc(o.vehWhy)+'</div>';}
   else if(o.vehState==='ok'&&o.vehicle){h+='<div class="vchip" style="color:#0f8a4d">✓ 车型对得上，你能拉</div>';}
@@ -414,7 +416,8 @@ function viewDetail(){
  h+='<div class="sec"><div class="h">这一单的钱 <small>货主报价 − 过路费 − 电费</small></div>';
  h+='<div class="cost">';
  h+='<div class="crow"><span class="k">货主报价<small>不是平台价</small></span><span class="v">'+o.fee+' 元</span></div>';
- h+='<div class="crow"><span class="k">里程/耗时<small>'+(o.kmReal?'高德货车真实算路':'示例数据')+'</small></span><span class="v">'+o.km+' 公里'+(o.minutes?' · '+o.minutes+'分钟':'')+'</span></div>';
+ h+='<div class="crow"><span class="k">里程/耗时<small>'+(o.kmReal?'高德货车真实算路':'示例数据')+(o.kmHint?' · 平台标'+o.kmHint+'公里':'')+'</small></span><span class="v">'+o.km+' 公里'+(o.minutes?' · '+o.minutes+'分钟':'')+'</span></div>';
+ if(o.kmBad){h+='<div class="calc-note" style="color:#b36900;font-weight:700">⚠ 平台标 '+o.kmHint+' 公里，和高德算的 '+o.km+' 公里差太多，地址可能认错了，这单的钱算不准，先核对上面地址。</div>';}
  h+='<div class="crow"><span class="k">过路费<small>'+(o.kmReal?'高德返回真实收费':'按 '+CAR.tollCoeff+' 元/公里估算')+'</small></span><span class="v">−'+toll+' 元</span></div>';
  h+='<div class="crow"><span class="k">电费<small>按 '+CAR.kmCoeff+' 元/公里估算</small></span><span class="v">−'+elec+' 元</span></div>';
  h+='<div class="crow tot"><span class="k">到手大约</span><span class="v">'+net+' 元</span></div>';
@@ -457,11 +460,19 @@ function draw(){
 // ============ 真实数据链路：AI看图识别 → 高德地理编码 → 货车路径规划 → 限行 ============
 var VL_PROMPT='这是货运司机接单的截图（货拉拉/运满满等平台）。把图中出现的每一张订单卡片都提取出来。'
  +'只输出JSON数组，不要解释、不要markdown代码块。每单格式：'
- +'{"start":"起点原文地址（逐字看清，含省市区县镇路牌号）","end":"终点原文地址","price":货主报价数字或null,"vehicle":"车型/车长原文，如 13米平板、4.2米厢货，没有就null","cargo":"货物原文，如 活动房4X10、零担，没有就null"}'
- +'规则：地名一个字都不能认错；看不清或不存在的字段一律填null，绝对不要猜测或编造；图上只有1单就输出只含1个对象的数组。';
+ +'{"start":"起点原文地址（逐字看清，含省市区县镇路牌号）","end":"终点原文地址","price":货主报价数字或null,"km":"这单的全程里程数字（图上写「全程40公里」「40.5公里」「约40km」这类），没有就null","vehicle":"车型/车长原文，如 13米平板、4.2米厢货，没有就null","cargo":"货物原文，如 活动房4X10、零担，没有就null"}'
+ +'规则：地名一个字都不能认错；km只认这单的运距，「距您xx公里」不是运距，不要填进去，「13米」是车长也不是km；看不清或不存在的字段一律填null，绝对不要猜测或编造；图上只有1单就输出只含1个对象的数组。';
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
 function shortText(a){a=String(a||'').replace(/\s+/g,'');return a.length>12?a.slice(0,12)+'…':a;}
 
+// 平台里程兜底校验：模型有时把「13米」车长当成 13 公里，数值撞上就直接不采用
+function cleanKmHint(it){
+ var h=it&&it.kmHint;if(!h)return null;
+ var txt=String(it.vehicle||'')+' '+String(it.cargo||'');
+ var m=txt.match(/(\d+(?:\.\d+)?)\s*米/g)||[];
+ for(var i=0;i<m.length;i++){if(Math.abs(parseFloat(m[i])-h)<0.01)return null;}
+ return h;
+}
 // 车型匹配：我们的车＝蓝牌轻货「大面」（多拉大面，封闭厢式面包车）
 // 判定：ok=能接 / no=接不了 / unknown=图上没写清，要问一句
 function matchVehicle(v){
@@ -543,7 +554,12 @@ function parseVlJson(c){
    var f=parseFloat(String(x.price).replace(/[^\d.]/g,''));
    if(isFinite(f)&&f>=10&&f<=100000)fee=Math.round(f*100)/100;
   }
-  out.push({from:st,to:en,fee:fee,vehicle:x.vehicle?String(x.vehicle).trim():'',cargo:x.cargo?String(x.cargo).trim():''});
+  var kmh=null;
+  if(x.km!==null&&x.km!==undefined&&x.km!==''){
+   var kk=parseFloat(String(x.km).replace(/[^\d.]/g,''));
+   if(isFinite(kk)&&kk>=2&&kk<=3000)kmh=Math.round(kk*10)/10;
+  }
+  out.push({from:st,to:en,fee:fee,kmHint:kmh,vehicle:x.vehicle?String(x.vehicle).trim():'',cargo:x.cargo?String(x.cargo).trim():''});
  });
  return out;
 }
@@ -593,13 +609,15 @@ function buildRealOrders(list){
   var name=shortText(it.from)+'→'+shortText(it.to);
   if(it.fee===null){bad.push(name+' 图上没看到明确报价');next();return;}
   setOcrMsg('AI 认出 '+n+' 单，正在查第 '+(idx+1)+' 单的真实里程…（'+esc(name)+'）');
-  getRealRoute(it.from,it.to,function(res){
+  var hint=cleanKmHint(it);
+  getRealRoute(it.from,it.to,hint,function(res){
    if(res.err){bad.push(name+' '+res.err);}
    else if(!(res.km>0)){bad.push(name+' 高德没算出里程');}
    else{
     ok.push({id:'r'+Date.now()+'_'+idx,rank:0,cls:'b',from:it.from,to:it.to,fromShort:shortAddr(it.from),toShort:shortAddr(it.to),
      fee:it.fee,km:res.km,kmReal:true,minutes:res.minutes,tolls:res.tolls,zoneF:res.zoneF,zoneT:res.zoneT,
      latF:res.latF,lngF:res.lngF,latT:res.latT,lngT:res.lngT,cityT:res.cityT||'',
+     kmHint:res.kmHint||null,kmBad:!!res.bad,
      vehicle:it.vehicle,cargo:it.cargo,real:true,
      vehState:matchVehicle(it.vehicle).state,vehWhy:matchVehicle(it.vehicle).why});
    }
@@ -611,7 +629,7 @@ function buildRealOrders(list){
 // 排序：限行的排最后；其余按「每公里到手」从高到低
 function rankReal(list){
  list.forEach(function(o){
-  o._lim=(ruleOf(o).lv==='no')?1:0;
+  o._lim=((ruleOf(o).lv==='no'||o.kmBad)?1:0);
   o._veh=(o.vehState==='no')?1:0;
   o._per=o.km?netOf(o)/o.km:0;
   o._net=netOf(o);
@@ -626,6 +644,7 @@ function rankReal(list){
   o.rank=i+1;
   var r=ruleOf(o),per=o._per,tag;
   if(o._veh){o.cls='r';tag='✕ 车型不符，接不了';}
+  else if(o.kmBad){o.cls='o';tag='⚠ 公里数对不上，先核对地址';}
   else if(o._lim){o.cls='o';tag=r.big+'，白天进不去';}
   else if(per<1.0){o.cls='r';tag='✗ 每公里'+per.toFixed(1)+'元，不划算';}
   else if(i===0){o.cls='g';tag='✓ 最划算，建议接';}
@@ -655,15 +674,28 @@ function amapGet(u,cb,tries){
   cb({status:'0',info:'网络错误'});
  });
 }
-// 高德地理编码：地址→经纬度+区
-function geocode(addr,cb){
- var u='https://restapi.amap.com/v3/geocode/geo?address='+encodeURIComponent(addr)+'&key='+AMAP_KEY;
+// 高德地理编码：地址→经纬度+区。带 city 限定时，若编码查不到就退到同城POI搜索（乡镇名经常只能这样查到）
+function geocode(addr,cb,city){
+ var u='https://restapi.amap.com/v3/geocode/geo?address='+encodeURIComponent(addr)+'&key='+AMAP_KEY+(city?'&city='+encodeURIComponent(city):'');
  amapGet(u,function(d){
   if(d.status==='1'&&d.geocodes&&d.geocodes.length){
    var g=d.geocodes[0];
    var ll=(g.location||'').split(',');
    cb({ok:true,lng:parseFloat(ll[0]),lat:parseFloat(ll[1]),district:g.district||'',level:g.level||'',city:g.city||''});
-  }else{cb({ok:false,err:(d.info||'查不到')});}
+   return;
+  }
+  if(city){poiSearch(addr,city,function(p){if(p)cb(p);else cb({ok:false,err:(d.info||'查不到')});});return;}
+  cb({ok:false,err:(d.info||'查不到')});
+ });
+}
+function poiSearch(kw,city,cb){
+ var u='https://restapi.amap.com/v3/place/text?keywords='+encodeURIComponent(kw)+'&city='+encodeURIComponent(city)+'&offset=1&page=1&key='+AMAP_KEY;
+ amapGet(u,function(d){
+  if(d&&d.status==='1'&&d.pois&&d.pois.length){
+   var p=d.pois[0],ll=(p.location||'').split(',');
+   if(ll.length===2){cb({ok:true,lng:parseFloat(ll[0]),lat:parseFloat(ll[1]),district:p.adname||'',level:'POI',city:p.cityname||city});return;}
+  }
+  cb(null);
  });
 }
 // 上海圈层判断（按区名，真实规则）
@@ -675,22 +707,64 @@ function zoneOf(district,city){
  if(inner.indexOf(district)>=0)return 'in';
  return 'out';
 }
-// 真实货车路径规划
-function getRealRoute(from,to,cb){
+// 平台标的公里数和高德算的差到"肯定不是同一个地方"才算错，差一点（平台取整/绕路）不算
+function kmWayOff(km,hint){
+ if(!hint||!(km>0))return false;
+ if(Math.abs(km-hint)>Math.max(25,hint*0.8))return true;
+ return km>hint*3||km<hint*0.25;
+}
+// 两点直线距离（公里）
+function haversineKm(a,b){
+ var R=6371,rad=Math.PI/180;
+ var dLat=(b.lat-a.lat)*rad,dLng=(b.lng-a.lng)*rad;
+ var s=Math.sin(dLat/2)*Math.sin(dLat/2)+Math.cos(a.lat*rad)*Math.cos(b.lat*rad)*Math.sin(dLng/2)*Math.sin(dLng/2);
+ return 2*R*Math.asin(Math.min(1,Math.sqrt(s)));
+}
+// 真实的驾车里程/耗时/过路费（高德货车算路）
+function driveRoute(g1,g2,cb,err){
+ var u='https://restapi.amap.com/v5/direction/driving?origin='+g1.lng+','+g1.lat+'&destination='+g2.lng+','+g2.lat+'&key='+AMAP_KEY+'&strategy=1&vehicle_type=0&show_fields=cost,tolls';
+ amapGet(u,function(d){
+  if(d&&d.status==='1'&&d.route&&d.route.paths&&d.route.paths.length){
+   var p=d.route.paths[0];
+   var km=Math.round(parseInt(p.distance,10)/1000);
+   var minutes=Math.round(parseInt(p.cost&&p.cost.duration||p.duration||0,10)/60);
+   var tolls=parseInt(p.cost&&p.cost.tolls||p.tolls||0,10);
+   cb(km,minutes,tolls);return;
+  }
+  err((d&&d.info)||'无结果');
+ });
+}
+// 真实货车路径规划：有平台标注的公里数时，用它来校正"同名地点认错"的问题
+function getRealRoute(from,to,kmHint,cb){
  geocode(from,function(gf){
   if(!gf.ok){cb({err:'起点查不到：'+gf.err});return;}
   geocode(to,function(gt){
    if(!gt.ok){cb({err:'终点查不到：'+gt.err});return;}
-   var u='https://restapi.amap.com/v5/direction/driving?origin='+gf.lng+','+gf.lat+'&destination='+gt.lng+','+gt.lat+'&key='+AMAP_KEY+'&strategy=1&vehicle_type=0&show_fields=cost,tolls';
-   amapGet(u,function(d){
-    if(d.status==='1'&&d.route&&d.route.paths&&d.route.paths.length){
-     var p=d.route.paths[0];
-     var km=Math.round(parseInt(p.distance,10)/1000);
-     var minutes=Math.round(parseInt(p.cost&&p.cost.duration||p.duration||0,10)/60);
-     var tolls=parseInt(p.cost&&p.cost.tolls||p.tolls||0,10);
-     cb({km:km,minutes:minutes,tolls:tolls,zoneF:zoneOf(gf.district,gf.city),zoneT:zoneOf(gt.district,gt.city),cityT:gt.city||'',latF:gf.lat,lngF:gf.lng,latT:gt.lat,lngT:gt.lng});
-    }else{cb({err:'路线查不到：'+(d.info||'无结果')});}
-   });
+   var tol=Math.max(20,(kmHint||0)*0.6);
+   var fits=function(a,b){return !kmHint||Math.abs(haversineKm(a,b)*1.25-kmHint)<=tol;};
+   var finish=function(g1,g2,alreadyBad){
+    driveRoute(g1,g2,function(km,minutes,tolls){
+     var bad=alreadyBad||kmWayOff(km,kmHint);
+     cb({km:km,minutes:minutes,tolls:tolls,bad:!!bad,kmHint:kmHint||null,
+      zoneF:zoneOf(gf.district,gf.city),zoneT:zoneOf(gt.district,gt.city),cityT:gt.city||'',
+      latF:g1.lat,lngF:g1.lng,latT:g2.lat,lngT:g2.lng});
+    },function(e){cb({err:'路线查不到：'+e});});
+   };
+   if(!kmHint||fits(gf,gt)){finish(gf,gt,false);return;}
+   // 默认编码结果和平台标的公里数差太多 → 说明有地名认到别处去了。
+   // 拿另一端的城市去限制本端的地理编码，再在候选组合里挑最接近平台里程的那一组。
+   var f1=null,t1=null,done=0;
+   var after=function(){
+    done++;
+    if(done<2)return;
+    var pairs=[],seen={};
+    var add=function(a,b){if(!a||!b)return;var k=a.lng+','+a.lat+'|'+b.lng+','+b.lat;if(seen[k])return;seen[k]=1;pairs.push([a,b]);};
+    add(gf,gt);add(f1,gt);add(gf,t1);add(f1,t1);
+    pairs.sort(function(p,q){return Math.abs(haversineKm(p[0],p[1])*1.25-kmHint)-Math.abs(haversineKm(q[0],q[1])*1.25-kmHint);});
+    finish(pairs[0][0],pairs[0][1],!fits(pairs[0][0],pairs[0][1]));
+   };
+   if(gt.city)geocode(from,function(r){if(r.ok)f1=r;after();},gt.city);else after();
+   if(gf.city)geocode(to,function(r){if(r.ok)t1=r;after();},gf.city);else after();
   });
  });
 }
