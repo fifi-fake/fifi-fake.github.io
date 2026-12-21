@@ -301,8 +301,8 @@ function tel122(){return 'tel:122';}
 
 function navSvg(o){
  var w=640,h=200;
- var zoneColor={out:'#0f8a4d',in:'#e08a00',core:'#c9302c'};
- var label={out:'外环外 · 可通行',in:'外环内 · 7-20时禁',core:'内环内 · 全天严控'};
+ var zoneColor={out:'#0f8a4d',in:'#e08a00',core:'#c9302c',other:'#6b7a8d'};
+ var label={out:'外环外 · 可通行',in:'外环内 · 7-20时禁',core:'内环内 · 7-20时禁',other:'非上海 · 规则未收录'};
  var fz=zoneColor[o.zoneF],tz=zoneColor[o.zoneT];
  var fLabel=label[o.zoneF],tLabel=label[o.zoneT];
  var s='<svg viewBox="0 0 '+w+' '+h+'" xmlns="http://www.w3.org/2000/svg">';
@@ -327,7 +327,7 @@ function navSvg(o){
  s+='<text x="300" y="75" text-anchor="middle" font-size="10" fill="#fff">车</text>';
  // 高架警示
  s+='<rect x="430" y="30" width="180" height="22" rx="11" fill="#fdeaea"/>';
- s+='<text x="520" y="45" text-anchor="middle" font-size="11" fill="#c9302c" font-weight="700">高架全天禁载货</text>';
+ s+='<text x="520" y="45" text-anchor="middle" font-size="11" fill="#c9302c" font-weight="700">'+(o.zoneT==='other'?'高架/快速路 多数城市限货':'高架全天禁载货')+'</text>';
  s+='</svg>';
  return s;
 }
@@ -389,14 +389,22 @@ function viewDetail(){
  h+='</div>';
  // 限行规则
  h+='<div class="sec"><div class="h">限行规则 <small>按 '+o.fromShort+' → '+o.toShort+'</small></div>';
- var rules=[];
- if(o.zoneT==='core'){rules.push(['no','内环内（东大名路一带）：外省号牌货运机动车 7:00–20:00 禁止通行']);}
- if(o.zoneT==='in'||o.zoneT==='core'){rules.push(['no','外环内区域（金桥、虹口等）：外省号牌货运机动车 7:00–20:00 禁止在围合区域道路通行']);}
- else{rules.push(['ok','外环外：外省号牌新能源轻货白天可通行']);}
- rules.push(['no','高架/快速路（内环高架、延安高架、南北高架、逸仙高架、沪闵高架、中环路）：载货机动车全天禁行，外省号牌一律禁上']);
- rules.push(['ok','新能源绿牌不受"国四柴油货车禁行"限制（2025.10.15起G1503内禁国四柴油，绿牌除外）']);
- rules.forEach(function(rr){h+='<div class="rule '+(rr[0]==='no'?'no':'')+'"><span class="m">'+(rr[0]==='no'?'✕':'✓')+'</span>'+rr[1]+'</div>';});
- h+='<div class="src">出处：上海市公安局交通警察总队限行通告 · <a href="https://sh.bendibao.com/traffic/2025113/302066.shtm" target="_blank" rel="noopener">点这里看原文核对</a>　·　拿不准打 <a href="tel:122">122 交警</a></div>';
+ if(o.zoneT==='other'){
+  h+='<div class="rule no"><span class="m">!</span>这单在上海市以外，当地限行规则<b>没有收录</b>，别当成不限行。</div>';
+  h+='<div class="rule no"><span class="m">✕</span>多数城市对货车有「时段禁行 / 高架禁货 / 限行区域」，接前必须核实。</div>';
+  h+='<div class="rule"><span class="m">☎</span>核实渠道：打 <a href="tel:122">122</a> 问当地交警，或查目的城市交警公众号。</div>';
+  h+='<div class="src">说明：本页只收录了上海市的限行规则；外地说「查不到」就是查不到，不给你编。</div>';
+ }else{
+  var rules=[];
+  if(o.zoneT==='core'){rules.push(['no','内环内（东大名路一带）：外省号牌货运机动车 7:00–20:00 禁止通行']);}
+  if(o.zoneT==='in'||o.zoneT==='core'){rules.push(['no','外环内区域（金桥、虹口等）：外省号牌货运机动车 7:00–20:00 禁止在围合区域道路通行']);}
+  else{rules.push(['ok','外环外：外省号牌新能源轻货白天可通行']);}
+  rules.push(['no','高架/快速路（内环高架、延安高架、南北高架、逸仙高架、沪闵高架、中环路）：载货机动车全天禁行，外省号牌一律禁上']);
+  rules.push(['ok','新能源绿牌不受"国四柴油货车禁行"限制（2025.10.15起G1503内禁国四柴油，绿牌除外）']);
+  rules.forEach(function(rr){h+='<div class="rule '+(rr[0]==='no'?'no':'')+'"><span class="m">'+(rr[0]==='no'?'✕':'✓')+'</span>'+rr[1]+'</div>';});
+  h+='<div class="src">出处：上海市公安局交通警察总队限行通告 · <a href="https://sh.bendibao.com/traffic/2025113/302066.shtm" target="_blank" rel="noopener">点这里看原文核对</a>　·　拿不准打 <a href="tel:122">122 交警</a></div>';
+ }
+ h+='</div>';
  h+='</div>';
  // 钱
  h+='<div class="sec"><div class="h">这一单的钱 <small>货主报价 − 过路费 − 电费</small></div>';
@@ -542,11 +550,10 @@ function onShotPicked(ev){
 // 每一单都走：高德地理编码 → 货车路径规划 → 真实里程/耗时/过路费 → 圈层限行
 function buildRealOrders(list){
  list=list.slice(0,4);
- var n=list.length,ok=[],bad=[],done=0;
- var step=function(){
-  if(done<n)return;
+ var n=list.length,ok=[],bad=[],i=0;
+ var finish=function(){
   S.ocrBusy=false;
-  if(!ok.length){setOcrMsg('没算成：'+bad.join('；'));return;}
+  if(!ok.length){setOcrMsg('没算成：'+esc(bad.join('；')));return;}
   S.realOrders=ok;DEMO_MODE=false;
   rankReal(ok);
   var extra=bad.length?'；另有 '+bad.length+' 单没算成：'+bad.join('；'):'';
@@ -555,20 +562,26 @@ function buildRealOrders(list){
   draw();window.scrollTo(0,0);
   toast(ok.length>1?('识别到 '+ok.length+' 单，已排好顺序'):('识别完成：真实里程 '+ok[0].km+' 公里'));
  };
- list.forEach(function(it,i){
+ // 逐单串行查（免费高德Key并发有限制，一起发会被限流）
+ var next=function(){
+  if(i>=n){finish();return;}
+  var it=list[i],idx=i;i++;
   var name=shortText(it.from)+'→'+shortText(it.to);
-  if(it.fee===null){bad.push(name+' 图上没看到明确报价');done++;step();return;}
-  setOcrMsg('AI 认出 '+n+' 单，正在查第 '+(i+1)+' 单的真实里程…（'+esc(name)+'）');
+  if(it.fee===null){bad.push(name+' 图上没看到明确报价');next();return;}
+  setOcrMsg('AI 认出 '+n+' 单，正在查第 '+(idx+1)+' 单的真实里程…（'+esc(name)+'）');
   getRealRoute(it.from,it.to,function(res){
-   if(res.err){bad.push(name+' '+res.err);done++;step();return;}
-   if(!(res.km>0)){bad.push(name+' 高德没算出里程');done++;step();return;}
-   ok.push({id:'r'+Date.now()+'_'+i,rank:0,cls:'b',from:it.from,to:it.to,fromShort:shortAddr(it.from),toShort:shortAddr(it.to),
-    fee:it.fee,km:res.km,kmReal:true,minutes:res.minutes,tolls:res.tolls,zoneF:res.zoneF,zoneT:res.zoneT,
-    latF:res.latF,lngF:res.lngF,latT:res.latT,lngT:res.lngT,
-    vehicle:it.vehicle,cargo:it.cargo,real:true});
-   done++;step();
+   if(res.err){bad.push(name+' '+res.err);}
+   else if(!(res.km>0)){bad.push(name+' 高德没算出里程');}
+   else{
+    ok.push({id:'r'+Date.now()+'_'+idx,rank:0,cls:'b',from:it.from,to:it.to,fromShort:shortAddr(it.from),toShort:shortAddr(it.to),
+     fee:it.fee,km:res.km,kmReal:true,minutes:res.minutes,tolls:res.tolls,zoneF:res.zoneF,zoneT:res.zoneT,
+     latF:res.latF,lngF:res.lngF,latT:res.latT,lngT:res.lngT,
+     vehicle:it.vehicle,cargo:it.cargo,real:true});
+   }
+   setTimeout(next,250);
   });
- });
+ };
+ next();
 }
 // 排序：限行的排最后；其余按「每公里到手」从高到低
 function rankReal(list){
@@ -597,16 +610,30 @@ function shortAddr(a){
  if(m)return m[1]+m[2];
  return s.slice(0,8);
 }
+// 高德请求统一入口：遇到免费Key的并发限流(CUQPS)自动等一会儿重试，不把"限流"当"查不到"报给用户
+function amapGet(u,cb,tries){
+ tries=tries||0;
+ fetch(u).then(function(r){return r.json();}).then(function(d){
+  var lim=d&&(String(d.infocode||'')+String(d.info||'')).toUpperCase();
+  if((lim.indexOf('CUQPS')>=0||lim.indexOf('QPS')>=0||lim.indexOf('EXCEEDED')>=0)&&tries<3){
+   setTimeout(function(){amapGet(u,cb,tries+1);},700*(tries+1));return;
+  }
+  cb(d);
+ }).catch(function(){
+  if(tries<2){setTimeout(function(){amapGet(u,cb,tries+1);},800);return;}
+  cb({status:'0',info:'网络错误'});
+ });
+}
 // 高德地理编码：地址→经纬度+区
 function geocode(addr,cb){
  var u='https://restapi.amap.com/v3/geocode/geo?address='+encodeURIComponent(addr)+'&key='+AMAP_KEY;
- fetch(u).then(function(r){return r.json();}).then(function(d){
+ amapGet(u,function(d){
   if(d.status==='1'&&d.geocodes&&d.geocodes.length){
    var g=d.geocodes[0];
    var ll=(g.location||'').split(',');
    cb({ok:true,lng:parseFloat(ll[0]),lat:parseFloat(ll[1]),district:g.district||'',level:g.level||'',city:g.city||''});
   }else{cb({ok:false,err:(d.info||'查不到')});}
- }).catch(function(e){cb({ok:false,err:'网络错误'});});
+ });
 }
 // 上海圈层判断（按区名，真实规则）
 function zoneOf(district,city){
@@ -624,7 +651,7 @@ function getRealRoute(from,to,cb){
   geocode(to,function(gt){
    if(!gt.ok){cb({err:'终点查不到：'+gt.err});return;}
    var u='https://restapi.amap.com/v5/direction/driving?origin='+gf.lng+','+gf.lat+'&destination='+gt.lng+','+gt.lat+'&key='+AMAP_KEY+'&strategy=1&vehicle_type=0&show_fields=cost,tolls';
-   fetch(u).then(function(r){return r.json();}).then(function(d){
+   amapGet(u,function(d){
     if(d.status==='1'&&d.route&&d.route.paths&&d.route.paths.length){
      var p=d.route.paths[0];
      var km=Math.round(parseInt(p.distance,10)/1000);
@@ -632,7 +659,7 @@ function getRealRoute(from,to,cb){
      var tolls=parseInt(p.cost&&p.cost.tolls||p.tolls||0,10);
      cb({km:km,minutes:minutes,tolls:tolls,zoneF:zoneOf(gf.district,gf.city),zoneT:zoneOf(gt.district,gt.city),latF:gf.lat,lngF:gf.lng,latT:gt.lat,lngT:gt.lng});
     }else{cb({err:'路线查不到：'+(d.info||'无结果')});}
-   }).catch(function(e){cb({err:'路线网络错误'});});
+   });
   });
  });
 }
@@ -641,21 +668,24 @@ function useGeoloc(){
  var t=document.getElementById('carPosTxt');if(t){t.textContent='正在定位…';t.classList.add('dim');}
  navigator.geolocation.getCurrentPosition(function(pos){
   S.locLat=pos.coords.latitude;S.locLng=pos.coords.longitude;
-  S.myPos=coordToAddr(S.locLat,S.locLng);
   S.eta={}; // 车位置变了，之前算的耗时作废
+  S.myPos='已定位（'+S.locLat.toFixed(3)+','+S.locLng.toFixed(3)+'）';
   draw();
-  toast('已定位：'+S.myPos);
+  toast('已定位，正在查这是哪…');
+  // 用高德逆地理编码换成真实地址，不猜
+  var ru='https://restapi.amap.com/v3/geocode/regeo?location='+S.locLng.toFixed(6)+','+S.locLat.toFixed(6)+'&key='+AMAP_KEY+'&extensions=base';
+  amapGet(ru,function(d){
+   if(d&&d.status==='1'&&d.regeocode){
+    var rc=d.regeocode;
+    var fmt=(rc.formatted_address&&typeof rc.formatted_address==='string')?rc.formatted_address:'';
+    if(!fmt){var ac=rc.addressComponent||{};fmt=(ac.province||'')+(ac.city||'')+(ac.district||'')+'附近';}
+    if(fmt){S.myPos=fmt;draw();toast('已定位：'+fmt);}
+   }else{toast('已定位（地址没查到，仍可用）');}
+  });
  },function(err){
   var t3=document.getElementById('carPosTxt');if(t3){t3.textContent='定位失败，点「定位」重试';}
   toast('定位失败');
  },{enableHighAccuracy:true,timeout:8000,maximumAge:30000});
-}
-function coordToAddr(lat,lng){
- // 演示：按上海区域粗略反查，接高德逆地理编码后替换
- if(lat>31.20&&lat<31.30&&lng>121.35&&lng<121.45)return '嘉定区安亭镇附近';
- if(lat>=31.23&&lat<=31.28&&lng>=121.47&&lng<=121.52)return '虹口区附近';
- if(lat>31.10&&lng>121.20&&lng<121.32)return '松江区九亭镇附近';
- return '浦东新区附近';
 }
 function clearPos(){
  S.myPos='';S.myOut='';S.locNote='';S.locLat=null;S.locLng=null;S.eta={};
