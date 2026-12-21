@@ -383,7 +383,7 @@ function viewDetail(){
  // 路线+限行
  h+='<div class="sec"><div class="h">路线导航 <small>哪段能走、哪段禁行</small></div>';
  h+='<div class="navmap">'+navSvg(o)+'</div>';
- h+='<div class="legend"><span><i style="background:#0f8a4d"></i>可通行</span><span><i style="background:#e08a00"></i>外环内·限时</span><span><i style="background:#c9302c"></i>禁行</span></div>';
+ if(o.zoneT!=='other'){h+='<div class="legend"><span><i style="background:#0f8a4d"></i>可通行</span><span><i style="background:#e08a00"></i>外环内·限时</span><span><i style="background:#c9302c"></i>禁行</span></div>';}
  h+='<div class="lim '+r.lv+'" style="margin-top:12px"><span class="dot"></span>'+r.big+' · '+r.txt+'</div>';
  h+='<div class="vtxt" style="color:'+(r.lv==='no'?'#c9302c':r.lv==='wait'?'#b36900':'#0f8a4d')+'">'+r.verdict+'</div>';
  h+='</div>';
