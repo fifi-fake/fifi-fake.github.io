@@ -145,16 +145,21 @@ body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;backgr
 .my .g{display:flex;gap:6px;flex-wrap:wrap;}
 .my .g span{background:#f0f3f8;border-radius:20px;font-size:12px;color:#3a4a5e;padding:5px 10px;}
 .my .n{font-size:12px;color:#9aa8b8;margin-top:10px;line-height:1.6;}
+.vchip{font-size:13px;color:#4a5a6e;margin:8px 0 0;line-height:1.5;}
+.vchip b{color:#123c6e;}
+.vwarn{font-size:13px;color:#b36900;background:#fff6e6;border-radius:10px;padding:8px 10px;margin-top:6px;line-height:1.55;font-weight:700;}
 </style>
 </head>
 <body>
 <div class="wrap" id="app"></div>
 <div class="toast" id="toast"></div>
-<script src="https://unpkg.com/tesseract.js@5/dist/tesseract.min.js"></script>
 <script>
 var KEY='jdv7';
 var AMAP_KEY='faaeed8a48edd5a76ab082a91e65d45b';
-var BAIDU_TOKEN='24.3501a0a835d0990993cb6b18c51c6b56.2592000.1800367470.282335-125009114'; // 百度OCR token（30天有效，过期需更新）
+// 阿里云百炼 视觉大模型（看图识别派单截图）。注意：这是放在网页里的Key，请到百炼控制台给它设额度上限
+var VL_KEY='sk-ws-H.XPXHDMX.O9Wk.MEYCIQC59KF6GAeufx6KE_AenCJKvEnndcEzJFXw2Mxf2jBwBgIhANBYJKrmXZQDh-yWGZUmWweZTle4E3hCR2N7m1LTOIYK';
+var VL_MODEL='qwen3-vl-plus';
+var VL_URL='https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions';
 var DEMO_MODE=true; // 上传截图成功后自动切到真实模式
 var CAR={plate:'辽L·D1234',type:'轻型封闭货车',energy:'新能源绿牌',gross:'总重 3.26吨',kmCoeff:0.24,tollCoeff:0.45};
 // 圈层定义：外省牌照 新能源/蓝牌 轻型封闭货车 在上海的限行
@@ -211,8 +216,17 @@ var TIPS={
  o3:['limit','bridge','load'],
  o4:['limit','floor']
 };
+function tipsOf(o){
+ if(TIPS[o.id])return TIPS[o.id];
+ var k=[],r=ruleOf(o);
+ if(r.lv==='no')k.push('limit');
+ if(tollOf(o)>0)k.push('bridge');
+ if(o.km&&netOf(o)/o.km<1.0)k.push('floor');
+ k.push('wait');k.push('load');
+ return k;
+}
 function tipsHtml(o){
- var keys=TIPS[o.id]||[];
+ var keys=tipsOf(o);
  if(!keys.length)return '';
  var idx=(S.tipIdx[o.id]||0)%keys.length;
  var k=keys[idx];
@@ -240,7 +254,8 @@ function tipsHtml(o){
 }
 function nextTip(ev,id){
  if(ev&&ev.stopPropagation)ev.stopPropagation();
- var keys=TIPS[id]||[];
+ var o=findOrder(id);
+ var keys=o?tipsOf(o):[];
  if(!keys.length)return;
  S.tipIdx[id]=((S.tipIdx[id]||0)+1)%keys.length;
  draw();
@@ -269,6 +284,7 @@ function tollOf(o){ return (typeof o==='object'&&o.tolls!==undefined)?o.tolls:Ma
 function elecOf(km){return Math.round(km*CAR.kmCoeff);}
 function netOf(o){return o.fee-tollOf(o)-elecOf(o.km);}
 function allOrders(){return S.realOrders.length?S.realOrders:ORDERS;}
+function findOrder(id){var a=allOrders();for(var i=0;i<a.length;i++){if(a[i].id===id)return a[i];}return null;}
 function curOrder(){var a=allOrders();for(var i=0;i<a.length;i++){if(a[i].id===S.cur)return a[i];}return null;}
 
 function mapUrl(o){
@@ -324,7 +340,7 @@ function viewHome(){
  h+='</div>';
  // 上传截图入口（真实OCR）
  h+='<input type="file" id="shotInput" accept="image/*" style="display:none" onchange="onShotPicked(event)">';
- h+='<button class="upload-btn" onclick="document.getElementById(\'shotInput\').click()">📷 上传派单截图<small>真实识别装货地、卸货地、货主报价，再算真实里程</small></button>';
+ h+='<button class="upload-btn" onclick="document.getElementById(\'shotInput\').click()">📷 上传派单截图<small>AI 看图认出起点、终点、货主报价，再算高德真实里程</small></button>';
  h+='<div class="hint" id="ocrProgress">'+(S.ocrMsg||'也可以点下面示例单先看效果')+'</div>';
  // 我的车位置（一行，轻量）
  h+='<div class="carpos-bar"><span class="cp-ico">📍</span><span class="cp-txt'+(S.myPos?'':' dim')+'" id="carPosTxt">'+(S.myPos||'我的车在哪？点右边「定位」')+'</span><button class="cp-btn" onclick="useGeoloc()">定位</button><button class="cp-btn ghost" onclick="clearPos()">清除</button></div>';
@@ -346,6 +362,11 @@ function viewHome(){
   h+='<span class="mchip">每公里 <b>'+ (net/o.km).toFixed(1) +'</b> 元</span>';
   h+='</div>';
   h+='<div class="lim '+r.lv+'"><span class="dot"></span>'+r.big+' · '+r.txt+'</div>';
+  if(o.vehicle){
+   h+='<div class="vchip">图上车型：<b>'+esc(o.vehicle)+'</b>'+(o.cargo?' · 货物：'+esc(o.cargo):'')+'</div>';
+   var mm=o.vehicle.match(/(\d+(?:\.\d+)?)\s*米/);
+   if(mm&&parseFloat(mm[1])>=4.2){h+='<div class="vwarn">⚠ 图上要「'+esc(o.vehicle)+'」，比你的车大（你是蓝牌轻货），接前先确认装不装得下</div>';}
+  }
   h+='<div class="eta-row"><button class="eta-btn" onclick="calcEta(\''+o.id+'\')">⏱ 算到这里的时间</button><span class="eta-val'+(S.eta[o.id]&&S.eta[o.id].indexOf('计算')>=0?' calc':'')+'" id="eta-'+o.id+'">'+(S.eta[o.id]||'')+'</span></div>';
   h+=tipsHtml(o);
   h+='<button class="detail-btn" onclick="openDetail(\''+o.id+'\')">点进去看导航图 <span class="arr">▾</span></button>';
@@ -421,118 +442,160 @@ function draw(){
  if(S.tab==='my'){var app2=document.getElementById('app');app2.innerHTML=viewMy();return;}
  var a=document.getElementById('app');a.innerHTML=viewHome();
 }
-// ============ 真实数据链路：截图OCR → 高德地理编码 → 货车路径规划 → 限行 ============
+// ============ 真实数据链路：AI看图识别 → 高德地理编码 → 货车路径规划 → 限行 ============
+var VL_PROMPT='这是货运司机接单的截图（货拉拉/运满满等平台）。把图中出现的每一张订单卡片都提取出来。'
+ +'只输出JSON数组，不要解释、不要markdown代码块。每单格式：'
+ +'{"start":"起点原文地址（逐字看清，含省市区县镇路牌号）","end":"终点原文地址","price":货主报价数字或null,"vehicle":"车型/车长原文，如 13米平板、4.2米厢货，没有就null","cargo":"货物原文，如 活动房4X10、零担，没有就null"}'
+ +'规则：地名一个字都不能认错；看不清或不存在的字段一律填null，绝对不要猜测或编造；图上只有1单就输出只含1个对象的数组。';
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+function shortText(a){a=String(a||'').replace(/\s+/g,'');return a.length>12?a.slice(0,12)+'…':a;}
 function setOcrMsg(m){
  S.ocrMsg=m;
  var e=document.getElementById('ocrProgress');if(e)e.innerHTML=m;
 }
-function onShotPicked(ev){
- var f=ev.target.files&&ev.target.files[0];
- if(!f){return;}
- if(S.ocrBusy){toast('正在识别中，请稍候');return;}
- S.ocrBusy=true;
- setOcrMsg('正在用云端识别（效果最好）…');
- var reader=new FileReader();
- reader.onload=function(e){
-  var dataUrl=e.target.result;
-  var b64=dataUrl.split(',')[1]||'';
-  // 优先百度云端OCR
-  baiduOCR(b64).then(function(text){
-   S.ocrBusy=false;handleOcrText(text);
-  }).catch(function(err){
-   // 云端失败 → 退回本地识别
-   setOcrMsg('云端识别失败（'+err+'），改用本地识别…');
-   localOCR(dataUrl);
-  });
- };
- reader.readAsDataURL(f);
-}
-// 百度云端OCR（高精度）
-function baiduOCR(b64){
- if(!BAIDU_TOKEN||BAIDU_TOKEN.indexOf('__')===0)return Promise.reject('未配置');
- var body='image='+encodeURIComponent(b64)+'&language_type=CHN_ENG';
- return fetch('https://aip.baidubce.com/rest/2.0/ocr/v1/accurate_basic?access_token='+BAIDU_TOKEN,{
-  method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:body
- }).then(function(r){return r.json();}).then(function(d){
-  if(d.words_result){
-   return d.words_result.map(function(w){return w.words;}).join('\n');
-  }
-  throw new Error((d.error_code==='18'||d.error_msg&&d.error_msg.indexOf('qps')>=0)?'繁忙':(d.error_msg||'识别失败'));
- });
-}
-// 本地OCR兜底
-function localOCR(dataUrl){
+// 手机拍的原图太大 → 压到最长边1600px的JPEG再传，快且省额度
+function shrinkImg(dataUrl,cb){
  var img=new Image();
  img.onload=function(){
-  if(typeof Tesseract==='undefined'){setOcrMsg('本地识别组件未加载，请检查网络');S.ocrBusy=false;return;}
-  Tesseract.recognize(img,'chi_sim',{logger:function(m){
-   if(m.status==='recognizing text')setOcrMsg('本地识别中… '+Math.round(m.progress*100)+'%');
-  }}).then(function(res){
-   S.ocrBusy=false;handleOcrText(res.data.text||'');
-  }).catch(function(err){
-   S.ocrBusy=false;setOcrMsg('识别失败，请重试');
-  });
+  var M=1600,w=img.naturalWidth||img.width,h=img.naturalHeight||img.height;
+  if(Math.max(w,h)>M){var s=M/Math.max(w,h);w=Math.round(w*s);h=Math.round(h*s);}
+  var c=document.createElement('canvas');c.width=w;c.height=h;
+  c.getContext('2d').drawImage(img,0,0,w,h);
+  var out;
+  try{out=c.toDataURL('image/jpeg',0.86);}catch(e){out=dataUrl;}
+  var mime=(out.match(/^data:(image\/[a-z+]+)/)||[])[1]||'image/jpeg';
+  cb(out.split(',')[1]||'',mime);
  };
+ img.onerror=function(){cb(dataUrl.split(',')[1]||'','image/jpeg');};
  img.src=dataUrl;
 }
-// 从OCR文字里解析：起点、终点、运费、平台
-function cleanAddr(s){
- // 去掉标签和平台名，只留地址
- return s.replace(/^(起点|终点|装货地|卸货地|发货地|收货地|装货|卸货|起点地址|终点地址|从|到|起点：|终点：)[:：]?/,'')
-         .replace(/货拉拉|运满满|元|块钱|块/g,'').replace(/^\d+|^\d+公里/g,'').trim();
+// 调百炼视觉模型看图
+function vlRead(mime,b64){
+ if(!VL_KEY||VL_KEY.indexOf('__')===0)return Promise.reject(new Error('未配置识别Key'));
+ var ctrl=(typeof AbortController!=='undefined')?new AbortController():null;
+ var timer=setTimeout(function(){if(ctrl)ctrl.abort();},60000);
+ var payload={model:VL_MODEL,temperature:0.1,max_tokens:900,
+  messages:[{role:'user',content:[{type:'image_url',image_url:{url:'data:'+mime+';base64,'+b64}},{type:'text',text:VL_PROMPT}]}]};
+ var opt={method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+VL_KEY},body:JSON.stringify(payload)};
+ if(ctrl)opt.signal=ctrl.signal;
+ return fetch(VL_URL,opt).then(function(r){
+  return r.text().then(function(t){
+   var d=null;try{d=JSON.parse(t);}catch(e){}
+   if(!r.ok){
+    var m=(d&&d.error&&(d.error.message||d.error.code))||('HTTP '+r.status);
+    if(r.status===401)throw new Error('识别Key无效或已过期');
+    if(r.status===429)throw new Error('识别太频繁或额度用完了，过一会儿再试');
+    throw new Error(m);
+   }
+   var c=d&&d.choices&&d.choices[0]&&d.choices[0].message&&d.choices[0].message.content;
+   if(!c)throw new Error('识别服务没返回内容');
+   if(typeof c!=='string')c=c.map(function(x){return x.text||'';}).join('');
+   return c;
+  });
+ }).then(function(c){clearTimeout(timer);return parseVlJson(c);})
+  .catch(function(e){clearTimeout(timer);if(e&&e.name==='AbortError')throw new Error('识别超时，网络不太好');throw e;});
 }
-function isAddr(s){return /[\u4e00-\u9fa5]{2}区/.test(s)&&s.length>=6;}
-function parseOrderText(text){
- var lines=text.split(/\n+/).map(function(s){return s.replace(/\s/g,'');}).filter(Boolean);
- var joined=lines.join('');
- // 运费：找数字+元/块，取最大值
- var fee=null,mm,re=/(\d{2,6})\s*(?:元|块钱|块)/g;
- while((mm=re.exec(joined))!==null){var v=parseInt(mm[1],10);if(v>=30&&v<=100000&&(fee===null||v>fee))fee=v;}
- // 按行提取地址（整行去掉标签作为地址，不吞并下一行）
- var from=null,to=null,addrs=[];
- lines.forEach(function(ln){
-  var a=cleanAddr(ln);
-  if(!isAddr(a))return;
-  if(addrs.indexOf(a)<0)addrs.push(a);
-  if(/起|装|发/.test(ln)&&!from)from=a;
-  else if(/终|卸|到|送|收/.test(ln)&&!to)to=a;
+// 模型返回的文字 → 订单数组（只认JSON，认不出就报错，不瞎编）
+function parseVlJson(c){
+ var t=String(c).replace(/```json|```/g,'').trim();
+ var arr=null,s=t.indexOf('['),e=t.lastIndexOf(']');
+ if(s>=0&&e>s){try{arr=JSON.parse(t.slice(s,e+1));}catch(err){}}
+ if(!arr){var s2=t.indexOf('{'),e2=t.lastIndexOf('}');if(s2>=0&&e2>s2){try{arr=[JSON.parse(t.slice(s2,e2+1))];}catch(err2){}}}
+ if(!arr)throw new Error('没读懂识别结果，请再传一次');
+ if(!Array.isArray(arr))arr=[arr];
+ var out=[];
+ arr.forEach(function(x){
+  if(!x||typeof x!=='object')return;
+  var st=String(x.start||'').trim(),en=String(x.end||'').trim();
+  if(!st||!en||st===en)return;
+  var fee=null;
+  if(x.price!==null&&x.price!==undefined&&x.price!==''){
+   var f=parseFloat(String(x.price).replace(/[^\d.]/g,''));
+   if(isFinite(f)&&f>=10&&f<=100000)fee=Math.round(f*100)/100;
+  }
+  out.push({from:st,to:en,fee:fee,vehicle:x.vehicle?String(x.vehicle).trim():'',cargo:x.cargo?String(x.cargo).trim():''});
  });
- if(!from&&addrs.length)from=addrs[0];
- if(!to&&addrs.length>1)to=addrs[1];
- if(from&&to&&from===to&&addrs.length>1)to=addrs[1];
- var pf='其他';
- if(/货拉拉/.test(joined))pf='货拉拉';else if(/运满满|满满/.test(joined))pf='运满满';
- return {from:from,to:to,fee:fee,platform:pf,raw:text,addrs:addrs};
+ return out;
 }
-function handleOcrText(text){
- if(!text||text.replace(/\s/g,'').length<4){setOcrMsg('没识别到文字，请拍清晰一点再试');return;}
- var p=parseOrderText(text);
- if(!p.from||!p.to){setOcrMsg('识别到了文字，但没找到起终点地址。原文：'+text.slice(0,60).replace(/\n/g,' '));return;}
- if(p.fee===null){setOcrMsg('识别到地址，但没找到运费金额。原文：'+text.slice(0,60).replace(/\n/g,' '));return;}
- setOcrMsg('识别到：'+p.from+' → '+p.to+'，货主报价 '+p.fee+' 元。正在查真实里程…');
- // 真实地理编码 + 路径规划
- getRealRoute(p.from,p.to,function(res){
-  if(res.err){setOcrMsg('地址查不到（高德返回：'+res.err+'）。请确认地址完整，或截图拍全一点。');return;}
-  var o={
-   id:'real'+Date.now(),rank:1,cls:'g',
-   from:p.from,to:p.to,fromShort:shortAddr(p.from),toShort:shortAddr(p.to),
-   fee:p.fee,km:res.km,kmReal:true,minutes:res.minutes,tolls:res.tolls,
-   platFrom:p.platform,zoneF:res.zoneF,zoneT:res.zoneT,
-   latF:res.latF,lngF:res.lngF,latT:res.latT,lngT:res.lngT,
-   vtag:{cls:'vb',txt:'真实里程 '+res.km+' 公里'},
-   real:true
-  };
-  S.realOrders.unshift(o);
-  DEMO_MODE=false;
-  S.cur=o.id;S.tab='detail';
-  setOcrMsg('已生成真实订单卡片');
+function onShotPicked(ev){
+ var f=ev.target.files&&ev.target.files[0];
+ if(!f)return;
+ try{ev.target.value='';}catch(e){}
+ if(S.ocrBusy){toast('正在识别中，请稍候');return;}
+ S.ocrBusy=true;
+ setOcrMsg('AI 看图识别中（一般 3～8 秒）…');
+ var reader=new FileReader();
+ reader.onload=function(e){
+  shrinkImg(e.target.result,function(b64,mime){
+   vlRead(mime,b64).then(function(list){
+    if(!list.length)throw new Error('图里没找到完整的起点和终点');
+    buildRealOrders(list);
+   }).catch(function(err){
+    S.ocrBusy=false;
+    setOcrMsg('识别失败：'+esc(err&&err.message||'未知错误')+'。再传一次试试，或把截图截清楚点。');
+   });
+  });
+ };
+ reader.onerror=function(){S.ocrBusy=false;setOcrMsg('图片读取失败，请重选');};
+ reader.readAsDataURL(f);
+}
+// 每一单都走：高德地理编码 → 货车路径规划 → 真实里程/耗时/过路费 → 圈层限行
+function buildRealOrders(list){
+ list=list.slice(0,4);
+ var n=list.length,ok=[],bad=[],done=0;
+ var step=function(){
+  if(done<n)return;
+  S.ocrBusy=false;
+  if(!ok.length){setOcrMsg('没算成：'+bad.join('；'));return;}
+  S.realOrders=ok;DEMO_MODE=false;
+  rankReal(ok);
+  var extra=bad.length?'；另有 '+bad.length+' 单没算成：'+bad.join('；'):'';
+  if(ok.length===1){S.cur=ok[0].id;S.tab='detail';}else{S.tab='home';}
+  setOcrMsg('已识别 '+ok.length+' 单，里程/过路费是高德真实算的'+esc(extra));
   draw();window.scrollTo(0,0);
-  toast('识别完成：真实里程 '+res.km+' 公里');
+  toast(ok.length>1?('识别到 '+ok.length+' 单，已排好顺序'):('识别完成：真实里程 '+ok[0].km+' 公里'));
+ };
+ list.forEach(function(it,i){
+  var name=shortText(it.from)+'→'+shortText(it.to);
+  if(it.fee===null){bad.push(name+' 图上没看到明确报价');done++;step();return;}
+  setOcrMsg('AI 认出 '+n+' 单，正在查第 '+(i+1)+' 单的真实里程…（'+esc(name)+'）');
+  getRealRoute(it.from,it.to,function(res){
+   if(res.err){bad.push(name+' '+res.err);done++;step();return;}
+   if(!(res.km>0)){bad.push(name+' 高德没算出里程');done++;step();return;}
+   ok.push({id:'r'+Date.now()+'_'+i,rank:0,cls:'b',from:it.from,to:it.to,fromShort:shortAddr(it.from),toShort:shortAddr(it.to),
+    fee:it.fee,km:res.km,kmReal:true,minutes:res.minutes,tolls:res.tolls,zoneF:res.zoneF,zoneT:res.zoneT,
+    latF:res.latF,lngF:res.lngF,latT:res.latT,lngT:res.lngT,
+    vehicle:it.vehicle,cargo:it.cargo,real:true});
+   done++;step();
+  });
  });
 }
+// 排序：限行的排最后；其余按「每公里到手」从高到低
+function rankReal(list){
+ list.forEach(function(o){o._lim=(ruleOf(o).lv==='no')?1:0;o._per=o.km?netOf(o)/o.km:0;o._net=netOf(o);});
+ list.sort(function(a,b){
+  if(a._lim!==b._lim)return a._lim-b._lim;
+  if(b._per!==a._per)return b._per-a._per;
+  return b._net-a._net;
+ });
+ list.forEach(function(o,i){
+  o.rank=i+1;
+  var r=ruleOf(o),per=o._per,tag;
+  if(o._lim){o.cls='o';tag=r.big+'，白天进不去';}
+  else if(per<1.0){o.cls='r';tag='✗ 每公里'+per.toFixed(1)+'元，不划算';}
+  else if(i===0){o.cls='g';tag='✓ 最划算，建议接';}
+  else {o.cls='b';tag='可跑 · 每公里'+per.toFixed(1)+'元';}
+  if(i===0&&r.lv==='wait')tag+='（限行未收录，接前打122问）';
+  o.vtag={cls:tag.indexOf('✗')===0?'vr':(tag.indexOf('✓')===0?'vg':(o._lim?'vo':'vb')),txt:tag};
+  delete o._lim;delete o._per;delete o._net;
+ });
+}
+
 function shortAddr(a){
- var m=a.match(/([\u4e00-\u9fa5]{2,6}区)([\u4e00-\u9fa5]{2,8})/);
- return m?m[1]+m[2]:a.slice(0,8);
+ var s=String(a||'').replace(/\s+/g,'');
+ var m=s.match(/([\u4e00-\u9fa5]{2,5}(?:区|县))([\u4e00-\u9fa5]{2,6})/);
+ if(m)return m[1]+m[2];
+ return s.slice(0,8);
 }
 // 高德地理编码：地址→经纬度+区
 function geocode(addr,cb){
