@@ -600,7 +600,8 @@ function cityLimitHtml(city){
   h+='<div class="al-f">一般 3～8 秒，查到后自动显示</div>';
  }else if(cached){
   h+='<div class="al-h">🤖 AI 联网查到「'+esc(city)+'」货车限行（仅供参考）</div>';
-  h+='<div class="al-txt">'+esc(cached)+'</div>';
+  var clean=String(cached).replace(/\*\*/g,'').replace(/\n\s*\n/g,' ').replace(/\s*\n\s*/g,' ').replace(/^[#\s*_]+|[#\s*_]+$/g,'');
+  h+='<div class="al-txt">'+esc(clean)+'</div>';
   h+='<div class="al-f">⚠ AI 联网可能把相邻城市通告弄混，<b>不能当成确定结论</b>；出发前打 <a href="tel:122">122</a> 或点下面核对官方原文。</div>';
   h+='<a class="srch" href="https://www.baidu.com/s?wd='+encodeURIComponent(city+' 货车限行规定 交警')+'" target="_blank" rel="noopener">🔎 核对「'+esc(city)+'」官方通告</a> ';
   h+='<button class="al-btn" onclick="queryCityLimit(\''+esc(city)+'\',true)">重新查</button>';
