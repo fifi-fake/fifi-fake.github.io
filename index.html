@@ -159,6 +159,12 @@ body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;backgr
 .my .n{font-size:12px;color:#9aa8b8;margin-top:10px;line-height:1.6;}
 .vchip{font-size:13px;color:#4a5a6e;margin:8px 0 0;line-height:1.5;}
 .vchip b{color:#123c6e;}
+.ai-limit{margin-top:8px;background:#f0f6ff;border:1px solid #cfe0f7;border-radius:10px;padding:10px 12px;font-size:14px;line-height:1.6;color:#143b6b;}
+.ai-limit .al-h{font-weight:800;font-size:13px;color:#1c5fa5;margin-bottom:4px;}
+.ai-limit .al-txt{color:#1a2433;font-weight:600;}
+.ai-limit .al-f{font-size:11px;color:#8a95a5;margin-top:6px;line-height:1.5;}
+.ai-limit .al-btn{display:inline-block;margin-top:6px;background:#eaf1fb;color:#123c6e;border:none;border-radius:8px;padding:6px 10px;font-size:12px;font-weight:800;cursor:pointer;}
+.ai-limit.loading{background:#f5f7fa;border-color:#e2e8f0;color:#7c8798;}
 .srch{display:inline-block;margin-top:8px;background:#eaf1fb;color:#123c6e;border-radius:10px;padding:9px 14px;font-size:14px;font-weight:800;text-decoration:none;}
 .vwarn{font-size:13px;color:#b36900;background:#fff6e6;border-radius:10px;padding:8px 10px;margin-top:6px;line-height:1.55;font-weight:700;}
 </style>
@@ -281,7 +287,7 @@ function toggleTalk(ev,id){
  if(!e)return;
  e.classList.toggle('show');
 }
-var S={tab:'home',cur:null,myPos:'',myOut:'',locNote:'',locLat:null,locLng:null,posCoord:'',tipIdx:{},ocrMsg:'',realOrders:[],ocrBusy:false,eta:{}};
+var S={tab:'home',cur:null,myPos:'',myOut:'',locNote:'',locLat:null,locLng:null,posCoord:'',tipIdx:{},ocrMsg:'',realOrders:[],ocrBusy:false,eta:{},cityLimit:{},limBusy:{}};
 
 function toast(t){var e=document.getElementById('toast');if(!e)return;e.textContent=t;e.classList.add('show');setTimeout(function(){e.classList.remove('show');},1800);}
 function go(t){S.tab=t;draw();window.scrollTo(0,0);}
@@ -386,6 +392,7 @@ function viewHome(){
   h+='<span class="mchip">每公里 <b>'+ (net/o.km).toFixed(1) +'</b> 元</span>';
   h+='</div>';
   h+='<div class="lim '+r.lv+'"><span class="dot"></span>'+r.big+' · '+r.txt+'</div>';
+  if(r.lv==='wait'){h+=cityLimitHtml(o.cityT);}
   if(o.vehicle){
    h+='<div class="vchip">图上要求：<b>'+esc(o.vehicle)+'</b>'+(o.cargo?' · 货物：'+esc(o.cargo):'')+'</div>';
   }
@@ -420,9 +427,8 @@ function viewDetail(){
   h+='<div class="rule no"><span class="m">!</span>这单在上海市以外，当地限行规则<b>没有收录</b>，别当成不限行。</div>';
   h+='<div class="rule no"><span class="m">✕</span>多数城市对货车有「时段禁行 / 高架禁货 / 限行区域」，接前必须核实。</div>';
   h+='<div class="rule"><span class="m">☎</span>核实渠道：打 <a href="tel:122">122</a> 问当地交警，或查目的城市交警公众号。</div>';
-  var city=(o.cityT||'').replace(/市$/,'');
-  if(city){h+='<a class="srch" href="https://www.baidu.com/s?wd='+encodeURIComponent(city+' 货车限行规定')+'" target="_blank" rel="noopener">🔎 查「'+esc(city)+'」货车限行规定</a>';}
-  h+='<div class="src">说明：免费的限行数据只有上海这一份（已收录）；外地不编，说查不到就是查不到。点上面按钮可看当地交警最新通告。</div>';
+  h+=cityLimitHtml(o.cityT);
+  h+='<div class="src">说明：上海限行已收录；外地由 AI 联网实时查询并给出处，仅供参考，仍以当地交警通告和 122 为准。</div>';
  }else{
   var rules=[];
   if(o.zoneT==='core'){rules.push(['no','内环内（东大名路一带）：外省号牌货运机动车 7:00–20:00 禁止通行']);}
@@ -541,6 +547,73 @@ function clearOrders(){
  S.realOrders=[];S.ocrMsg='';S.tab='home';S.cur=null;S.eta={};DEMO_MODE=true;
  draw();window.scrollTo(0,0);toast('已清空，重新传截图即可');
 }
+// ============ 外地城市限行：AI 联网实时查（复用百炼 Key，不额外花钱/不用申请） ============
+// 注意：联网结果仅供参考，偶有把相邻城市通告串错，页面必须标注「以官方出处和122为准」
+var LIMIT_CACHE_KEY='jd_city_limit_v1';
+var LIMIT_MODEL='qwen-flash';
+function loadLimitCache(){
+ try{var d=JSON.parse(localStorage.getItem(LIMIT_CACHE_KEY)||'{}');if(d&&typeof d==='object'){S.cityLimit=d;}}catch(e){}
+}
+function saveLimitCache(){
+ try{localStorage.setItem(LIMIT_CACHE_KEY,JSON.stringify(S.cityLimit));}catch(e){}
+}
+function vlCityLimit(city,cb){
+ if(!VL_KEY)return cb(null);
+ var q='2026年 '+city+' 外地牌照 蓝牌轻型封闭货车（新能源）限行规定，限行时段和区域，只要结论和官方出处，80字内；查不到就明确说查不到，不要编造。';
+ var ctrl=(typeof AbortController!=='undefined')?new AbortController():null;
+ var timer=setTimeout(function(){if(ctrl)ctrl.abort();},30000);
+ var payload={model:LIMIT_MODEL,enable_search:true,search_options:{search_strategy:'turbo'},max_tokens:280,
+  messages:[{role:'user',content:q}]};
+ var opt={method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+VL_KEY},body:JSON.stringify(payload)};
+ if(ctrl)opt.signal=ctrl.signal;
+ fetch(VL_URL,opt).then(function(r){return r.json().then(function(d){
+  if(!r.ok)throw new Error((d&&d.error&&d.error.message)||('HTTP '+r.status));
+  var c=d&&d.choices&&d.choices[0]&&d.choices[0].message&&d.choices[0].message.content;
+  if(typeof c!=='string')c=c.map(function(x){return x.text||'';}).join('');
+  clearTimeout(timer);return String(c||'').trim();
+ });}).then(function(txt){cb(txt||null);})
+  .catch(function(e){clearTimeout(timer);cb(null);});
+}
+// 取某城市限行（内存→本机缓存→联网），同一城市只查一次
+function queryCityLimit(city,force){
+ city=String(city||'').replace(/市$/,'').trim();
+ if(!city||city==='上海')return;
+ if(!force&&S.cityLimit[city])return;
+ if(S.limBusy[city])return;
+ S.limBusy[city]=true;
+ draw();
+ vlCityLimit(city,function(txt){
+  delete S.limBusy[city];
+  S.cityLimit[city]=txt||''; // 空串=查不到，也缓存，不反复花钱
+  saveLimitCache();
+  draw();
+ });
+}
+// 渲染一块「AI 联网查当地限行」结果（卡片页/详情页共用）
+function cityLimitHtml(city){
+ city=String(city||'').replace(/市$/,'').trim();
+ if(!city||city==='上海')return '';
+ var busy=!!S.limBusy[city],cached=S.cityLimit[city];
+ var h='<div class="ai-limit'+(busy?' loading':'')+'">';
+ if(busy){
+  h+='<div class="al-h">🤖 正在联网查「'+esc(city)+'」货车限行…</div>';
+  h+='<div class="al-f">一般 3～8 秒，查到后自动显示</div>';
+ }else if(cached){
+  h+='<div class="al-h">🤖 AI 联网查到「'+esc(city)+'」货车限行（仅供参考）</div>';
+  h+='<div class="al-txt">'+esc(cached)+'</div>';
+  h+='<div class="al-f">⚠ AI 联网可能把相邻城市通告弄混，<b>不能当成确定结论</b>；出发前打 <a href="tel:122">122</a> 或点下面核对官方原文。</div>';
+  h+='<a class="srch" href="https://www.baidu.com/s?wd='+encodeURIComponent(city+' 货车限行规定 交警')+'" target="_blank" rel="noopener">🔎 核对「'+esc(city)+'」官方通告</a> ';
+  h+='<button class="al-btn" onclick="queryCityLimit(\''+esc(city)+'\',true)">重新查</button>';
+ }else{
+  h+='<div class="al-h">🤖 「'+esc(city)+'」货车限行</div>';
+  h+='<div class="al-txt">联网没查到可靠规定，别当成不限行。</div>';
+  h+='<div class="al-f">打 <a href="tel:122">122</a> 问当地交警最稳。</div>';
+  h+='<a class="srch" href="https://www.baidu.com/s?wd='+encodeURIComponent(city+' 货车限行规定 交警')+'" target="_blank" rel="noopener">🔎 查「'+esc(city)+'」官方通告</a> ';
+  h+='<button class="al-btn" onclick="queryCityLimit(\''+esc(city)+'\',true)">再查一次</button>';
+ }
+ h+='</div>';
+ return h;
+}
 // 手机拍的原图太大 → 压到最长边1600px的JPEG再传，快且省额度
 function shrinkImg(dataUrl,cb){
  var img=new Image();
@@ -650,6 +723,8 @@ function buildRealOrders(list){
   S.tab='home'; // 识别完一律回卡片列表页，不跳详情
   setOcrMsg('已识别 '+ok.length+' 单，里程/过路费是高德真实算的'+esc(extra));
   draw();window.scrollTo(0,0);
+  // 外地单：自动 AI 联网查当地限行（按城市去重）
+  var seen={};ok.forEach(function(o){var c=String(o.cityT||'').replace(/市$/,'').trim();if(c&&c!=='上海'&&!seen[c]){seen[c]=1;queryCityLimit(c);}});
   var allNo=ok.every(function(o){return o.vehState==='no';});
   if(allNo)toast('这 '+ok.length+' 单车型都不符，你的车接不了');
   else toast(ok.length>1?('识别到 '+ok.length+' 单，已排好顺序'):('识别完成：真实里程 '+ok[0].km+' 公里'));
@@ -896,7 +971,9 @@ function driveEta(origin,dest,ok,fail){
 }
 function init(){
  S.myPos='';
+ loadLimitCache();
  loadOrders(); // 上次传过的单子直接接着显示，不再回到示例单
+ var seen={};S.realOrders.forEach(function(o){var c=String(o.cityT||'').replace(/市$/,'').trim();if(c&&c!=='上海'&&!seen[c]){seen[c]=1;queryCityLimit(c);}});
  var app=document.getElementById('app');
  app.innerHTML=viewHome();
 }
