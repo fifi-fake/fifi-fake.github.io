@@ -181,6 +181,8 @@ var VL_MODEL='qwen3-vl-plus';
 var VL_URL='https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions';
 var FT_AK='1391c4028f1e42299b17df867aa1f072'; // 丰图（顺丰）开放平台 AK：货车路径规划（高阶）
 var FT_URL='https://gis-apis.sf-express.com/oplbs/v1/middleService/carRoutePlan';
+var FT_DAY_UNTIL=0;
+try{FT_DAY_UNTIL=+(localStorage.getItem('jd_ft_dayoff')||0)||0;}catch(e){}
 var DEMO_MODE=true; // 上传截图成功后自动切到真实模式
 var CAR={plate:'辽L·D1234',type:'轻型封闭货车',energy:'新能源绿牌',gross:'总重 3.26吨',kmCoeff:0.24,tollCoeff:0.45};
 // 圈层定义：外省牌照 新能源/蓝牌 轻型封闭货车 在上海的限行
@@ -772,7 +774,9 @@ function buildRealOrders(list){
   saveOrders();
   var extra=bad.length?'；另有 '+bad.length+' 单没算成：'+bad.join('；'):'';
   S.tab='home'; // 识别完一律回卡片列表页，不跳详情
-  setOcrMsg('已识别 '+ok.length+' 单，里程/过路费/限行是真实算的'+esc(extra));
+  var ftN=0;ok.forEach(function(o){if(o.ft)ftN++;});
+  var srcTxt=ftN?('丰图货车真实算的（'+ftN+'/'+ok.length+'单）'):(FT_DAY_UNTIL>Date.now()?'高德真实算的；丰图今日额度用完，限行看各单标注':'高德真实算的；丰图没连通，限行看各单标注');
+  setOcrMsg('已识别 '+ok.length+' 单，里程/过路费/限行是'+srcTxt+esc(extra));
   draw();window.scrollTo(0,0);
   // 外地单：自动 AI 联网查当地限行（按城市去重）
   var seen={};ok.forEach(function(o){if(Array.isArray(o.ftVoi))return;var c=String(o.cityT||'').replace(/市$/,'').trim();if(c&&c!=='上海'&&!seen[c]){seen[c]=1;queryCityLimit(c);}});
@@ -929,7 +933,8 @@ function ftBody(g1,g2){
 }
 function ftDrive(g1,g2,cb){
  if(!FT_AK){cb({err:'未配置'});return;}
- var tries=0,MAX=5;
+ if(FT_DAY_UNTIL>Date.now()){cb({err:'丰图今日额度用完',day:1});return;}
+ var tries=0,MAX=4;
  var one=function(){
   tries++;
   var ctrl=(typeof AbortController!=='undefined')?new AbortController():null;
@@ -937,20 +942,26 @@ function ftDrive(g1,g2,cb){
   var opt={method:'POST',headers:{'Content-Type':'application/json','ak':FT_AK},body:JSON.stringify(ftBody(g1,g2))};
   if(ctrl)opt.signal=ctrl.signal;
   fetch(FT_URL,opt).then(function(r){
-   if(r.status===429)throw {retry:1};
-   return r.json();
-  }).then(function(d){
+   return r.text().then(function(t){return {st:r.status,txt:t};});
+  }).then(function(resp){
    clearTimeout(timer);
-   if(d&&d.status===0&&d.result&&d.result.dist>0){
+   var d=null;try{d=JSON.parse(resp.txt);}catch(e){}
+   if(resp.st===200&&d&&d.status===0&&d.result&&d.result.dist>0){
     cb({ok:true,dist:d.result.dist,time:d.result.time||0,tolls:d.result.tolls||0,voi:d.result.voi_rule||[]});
     return;
    }
-   if(tries<MAX){setTimeout(one,350+tries*250);return;}
-   cb({err:(d&&d.result&&d.result.msg)||'丰图没返回路线'});
+   // 日额度用完：不再重试，记到今晚 24 点（避免继续白打请求），上层退回高德
+   if(resp.st===429&&/day/i.test(resp.txt||'')){
+    var mid=new Date();mid.setHours(24,0,0,0);FT_DAY_UNTIL=mid.getTime();
+    try{localStorage.setItem('jd_ft_dayoff',String(FT_DAY_UNTIL));}catch(e){}
+    cb({err:'丰图今日额度用完',day:1});return;
+   }
+   if(tries<MAX){setTimeout(one,300+tries*300);return;}
+   cb({err:(d&&d.result&&d.result.msg)||('丰图未返回路线'+(resp.st?'（HTTP '+resp.st+'）':''))});
   }).catch(function(e){
    clearTimeout(timer);
-   if(tries<MAX){setTimeout(one,350+tries*250);return;}
-   cb({err:(e&&e.name==='AbortError')?'丰图超时':(e&&e.retry?'丰图限流':'丰图网络错误')});
+   if(tries<MAX){setTimeout(one,300+tries*300);return;}
+   cb({err:(e&&e.name==='AbortError')?'丰图超时':'丰图网络错误'});
   });
  };
  one();
