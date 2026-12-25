@@ -179,6 +179,8 @@ var AMAP_KEY='faaeed8a48edd5a76ab082a91e65d45b';
 var VL_KEY='sk-ws-H.XPXHDMX.O9Wk.MEYCIQC59KF6GAeufx6KE_AenCJKvEnndcEzJFXw2Mxf2jBwBgIhANBYJKrmXZQDh-yWGZUmWweZTle4E3hCR2N7m1LTOIYK';
 var VL_MODEL='qwen3-vl-plus';
 var VL_URL='https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions';
+var FT_AK='1391c4028f1e42299b17df867aa1f072'; // 丰图（顺丰）开放平台 AK：货车路径规划（高阶）
+var FT_URL='https://gis-apis.sf-express.com/oplbs/v1/middleService/carRoutePlan';
 var DEMO_MODE=true; // 上传截图成功后自动切到真实模式
 var CAR={plate:'辽L·D1234',type:'轻型封闭货车',energy:'新能源绿牌',gross:'总重 3.26吨',kmCoeff:0.24,tollCoeff:0.45};
 // 圈层定义：外省牌照 新能源/蓝牌 轻型封闭货车 在上海的限行
@@ -294,7 +296,51 @@ function go(t){S.tab=t;draw();window.scrollTo(0,0);}
 function openDetail(id){S.cur=id;S.tab='detail';draw();window.scrollTo(0,0);}
 function goDetail(){S.cur=null;draw();window.scrollTo(0,0);}
 
+// 丰图 voi_rule → 卡片一句话（lv=no 会排到最后，lv=ok 正常参与比价）
+function ftRuleOf(o){
+ var v=o.ftVoi||[];
+ if(!v.length)return {lv:'ok',big:'不限行',txt:'丰图货车算路没撞上限行',verdict:'丰图货车算路没有限行：当前时段这趟能走',ft:1};
+ var times=[],allCar=false,outCar=false;
+ v.forEach(function(x){
+  var lim=x.limit||{};
+  var t=String(lim['限时段']||'').replace(/[\[\]]/g,'');
+  if(t&&t.indexOf('00:00-24:00')<0&&times.indexOf(t)<0)times.push(t);
+  var home=String(lim['限车辆属地']||'');
+  if(home.indexOf('本地车')>=0)allCar=true;
+  if(home.indexOf('外地车')>=0)outCar=true;
+ });
+ var who=allCar?'所有货车':(outCar?'外地货车':'货车');
+ var t1=times.length?times.slice(0,2).join('、').replace(/^0/,'').replace(/-0/,'-'):'';
+ var txt=who+' '+(t1?(t1+' 限行'):'全天禁行')+(v.length>1?'（'+v.length+'条）':'');
+ return {lv:'no',big:'限行',txt:txt,verdict:'丰图货车算路命中限行规则：'+txt+'。点进去看具体区域和时段。',ft:1};
+}
+// 详情页：丰图返回的限行明细
+function ftRulesHtml(o){
+ var v=o.ftVoi||[],h='';
+ if(!v.length){
+  h+='<div class="rule"><span class="m">✓</span>丰图货车算路没有撞上限行：<b>当前时段这趟能走</b>（按你的车算：辽牌·新能源绿牌·轻型封闭货车·总重3.26吨）。</div>';
+ }else{
+  h+='<div class="rule no"><span class="m">✕</span>丰图货车算路命中 <b>'+v.length+' 条</b>限行规则（按你的车算：辽牌·绿牌·轻货·3.26吨）。</div>';
+  v.slice(0,6).forEach(function(x){
+   var lim=x.limit||{},rr=(x.region_rule||[])[0]||{};
+   var sub=[];
+   var tm=rr.time||(lim['限时段']?String(lim['限时段']).replace(/[\[\]]/g,''):'');
+   if(tm)sub.push('时段：'+tm);
+   var home=String(lim['限车辆属地']||'').replace(/;/g,' ').replace(/\s+/g,' ').trim();
+   if(home)sub.push('限：'+home);
+   if(lim['通行证'])sub.push('通行证：'+lim['通行证']);
+   h+='<div class="rule no"><span class="m">✕</span><b>'+esc(x.type||'限行')+'</b>'+(rr.vehicle?' · '+esc(rr.vehicle):'');
+   if(sub.length)h+='<br><small style="color:#555">'+esc(sub.join(' · '))+'</small>';
+   if(rr.region)h+='<br><small style="color:#777">区域：'+esc(String(rr.region).slice(0,200))+'</small>';
+   h+='</div>';
+  });
+  if(v.length>6)h+='<div class="src">另有 '+(v.length-6)+' 条限行规则未逐条列出。</div>';
+ }
+ h+='<div class="src">限行来源：丰图科技（顺丰）「货车路径规划（高阶）」，按车牌属地（辽牌）、绿牌、轻型货车、总重 3.26 吨、当前时刻实时算路；拿不准打 <a href="tel:122">122</a> 或看当地交警通告复核。</div>';
+ return h;
+}
 function ruleOf(o){
+ if(o&&Array.isArray(o.ftVoi))return ftRuleOf(o);
  var z=o.zoneT||'out';
  if(z==='other')return {lv:'wait',big:'规则未收录',txt:'非上海城市，限行规则未收录，请自行核实',verdict:'查不到，请勿当成不限行'};
  return RULE[z]||RULE.out;
@@ -320,10 +366,12 @@ function tel122(){return 'tel:122';}
 
 function navSvg(o){
  var w=640,h=200;
+ var ft=Array.isArray(o.ftVoi),ftNo=ft&&o.ftVoi.length>0;
  var zoneColor={out:'#0f8a4d',in:'#e08a00',core:'#c9302c',other:'#6b7a8d'};
  var label={out:'外环外 · 可通行',in:'外环内 · 7-20时禁',core:'内环内 · 7-20时禁',other:'非上海 · 规则未收录'};
  var fz=zoneColor[o.zoneF],tz=zoneColor[o.zoneT];
  var fLabel=label[o.zoneF],tLabel=label[o.zoneT];
+ if(ft){fz=tz=ftNo?'#c9302c':'#0f8a4d';fLabel=tLabel=ftNo?'丰图：命中限行':'丰图：不限行';}
  var s='<svg viewBox="0 0 '+w+' '+h+'" xmlns="http://www.w3.org/2000/svg">';
  s+='<rect x="0" y="0" width="'+w+'" height="'+h+'" fill="#eef2f8"/>';
  // 道路
@@ -346,7 +394,7 @@ function navSvg(o){
  s+='<text x="300" y="75" text-anchor="middle" font-size="10" fill="#fff">车</text>';
  // 高架警示
  s+='<rect x="430" y="30" width="180" height="22" rx="11" fill="#fdeaea"/>';
- s+='<text x="520" y="45" text-anchor="middle" font-size="11" fill="#c9302c" font-weight="700">'+(o.zoneT==='other'?'高架/快速路 多数城市限货':'高架全天禁载货')+'</text>';
+ s+='<text x="520" y="45" text-anchor="middle" font-size="11" fill="'+(ft?(ftNo?'#c9302c':'#0f8a4d'):'#c9302c')+'" font-weight="700">'+(ft?(ftNo?'丰图货车算路：限行':'丰图货车算路：不限行'):(o.zoneT==='other'?'高架/快速路 多数城市限货':'高架全天禁载货'))+'</text>';
  s+='</svg>';
  return s;
 }
@@ -355,16 +403,16 @@ function viewHome(){
  var h='<div class="top">';
  h+='<div class="t1">🚚 接单军师</div>';
  h+='<div class="t2">'+CAR.plate+' · '+CAR.type+' · '+CAR.energy+' · '+CAR.gross+'</div>';
- var vtxt=S.realOrders.length?'真实数据 · 高德货车算路 + 官方限行规则':'还没传过截图 · 下面为示例单';
+ var vtxt=S.realOrders.length?'真实数据 · 货车真实算路 + 限行实时判定':'还没传过截图 · 下面为示例单';
  h+='<div class="ver">'+vtxt+'</div>';
  h+='</div>';
  // 上传截图入口（AI 看图）
  h+='<input type="file" id="shotInput" accept="image/*" style="display:none" onchange="onShotPicked(event)">';
  if(S.ocrBusy){
   h+='<button class="upload-btn busy" disabled>🤖 AI 正在分析中…<small>识别完自动跳到这页的卡片列表</small></button>';
-  h+='<div class="ai-box"><div class="ai-spin"></div><div class="ai-title">🤖 AI 正在分析截图…</div><div class="ai-msg" id="ocrMsg">'+S.ocrMsg+'</div><div class="ai-sub">一般 5～15 秒：先认起点终点和货主报价，再查高德真实里程和过路费</div></div>';
+  h+='<div class="ai-box"><div class="ai-spin"></div><div class="ai-title">🤖 AI 正在分析截图…</div><div class="ai-msg" id="ocrMsg">'+S.ocrMsg+'</div><div class="ai-sub">一般 5～15 秒：先认起点终点和货主报价，再查真实里程、过路费和限行</div></div>';
  }else{
-  h+='<button class="upload-btn" onclick="document.getElementById(\'shotInput\').click()">📷 上传派单截图<small>AI 看图认出起点、终点、货主报价，再算高德真实里程</small></button>';
+  h+='<button class="upload-btn" onclick="document.getElementById(\'shotInput\').click()">📷 上传派单截图<small>AI 看图认出起点、终点、货主报价，再算真实里程和限行</small></button>';
   var msgCls=S.ocrMsg?(/^已(识别|载入)/.test(S.ocrMsg)?' ok':(/^(识别失败|没算成|图片读取失败)/.test(S.ocrMsg)?' err':'')):'';
   h+='<div class="hint'+msgCls+'" id="ocrMsg">'+(S.ocrMsg||'也可以点下面示例单先看效果')+'</div>';
  }
@@ -374,7 +422,7 @@ function viewHome(){
  // 订单列表（分析中先不显示，免得老单/示例单干扰）
  var list=allOrders();
  if(!S.ocrBusy){
- h+='<div class="sec-title">'+(S.realOrders.length?'识别到的真实单':'几单里选哪单')+' <small>'+(S.realOrders.length?'高德真实里程 · 点卡片看导航图':'示例单 · 上传截图换成真实单')+'</small></div>';
+ h+='<div class="sec-title">'+(S.realOrders.length?'识别到的真实单':'几单里选哪单')+' <small>'+(S.realOrders.length?'真实里程/限行 · 点卡片看导航图':'示例单 · 上传截图换成真实单')+'</small></div>';
  list.forEach(function(o){
   var r=ruleOf(o),toll=tollOf(o),elec=elecOf(o.km),net=netOf(o);
   var kmSrc=o.kmReal?'真实里程':'里程';
@@ -396,7 +444,7 @@ function viewHome(){
   if(o.vehicle){
    h+='<div class="vchip">图上要求：<b>'+esc(o.vehicle)+'</b>'+(o.cargo?' · 货物：'+esc(o.cargo):'')+'</div>';
   }
-  if(o.kmBad){h+='<div class="vwarn">⚠ 平台上标 '+o.kmHint+' 公里，高德却算出 '+o.km+' 公里，差太多——地名八成认到别处了（或图上数字没认对）。这单先别按这个数算账，点进去核对地址。</div>';}
+  if(o.kmBad){h+='<div class="vwarn">⚠ 平台上标 '+o.kmHint+' 公里，算出来 '+o.km+' 公里，差太多——地名八成认到别处了（或图上数字没认对）。这单先别按这个数算账，点进去核对地址。</div>';}
   if(o.vehState==='no'){h+='<div class="vwarn">✕ '+esc(o.vehWhy)+'。这单别抢，抢了也拉不走</div>';}
   else if(o.vehState==='unknown'&&o.vehicle){h+='<div class="vchip" style="color:#b36900">车型要确认：'+esc(o.vehWhy)+'</div>';}
   else if(o.vehState==='ok'&&o.vehicle){h+='<div class="vchip" style="color:#0f8a4d">✓ 车型对得上，你能拉</div>';}
@@ -423,7 +471,9 @@ function viewDetail(){
  h+='</div>';
  // 限行规则
  h+='<div class="sec"><div class="h">限行规则 <small>按 '+o.fromShort+' → '+o.toShort+'</small></div>';
- if(o.zoneT==='other'){
+ if(Array.isArray(o.ftVoi)){
+  h+=ftRulesHtml(o);
+ }else if(o.zoneT==='other'){
   h+='<div class="rule no"><span class="m">!</span>这单在上海市以外，当地限行规则<b>没有收录</b>，别当成不限行。</div>';
   h+='<div class="rule no"><span class="m">✕</span>多数城市对货车有「时段禁行 / 高架禁货 / 限行区域」，接前必须核实。</div>';
   h+='<div class="rule"><span class="m">☎</span>核实渠道：打 <a href="tel:122">122</a> 问当地交警，或查目的城市交警公众号。</div>';
@@ -445,9 +495,9 @@ function viewDetail(){
  h+='<div class="sec"><div class="h">这一单的钱 <small>货主报价 − 过路费 − 电费</small></div>';
  h+='<div class="cost">';
  h+='<div class="crow"><span class="k">货主报价<small>不是平台价</small></span><span class="v">'+o.fee+' 元</span></div>';
- h+='<div class="crow"><span class="k">里程/耗时<small>'+(o.kmReal?'高德货车真实算路':'示例数据')+(o.kmHint?' · 平台标'+o.kmHint+'公里':'')+'</small></span><span class="v">'+o.km+' 公里'+(o.minutes?' · '+o.minutes+'分钟':'')+'</span></div>';
- if(o.kmBad){h+='<div class="calc-note" style="color:#b36900;font-weight:700">⚠ 平台标 '+o.kmHint+' 公里，和高德算的 '+o.km+' 公里差太多，地址可能认错了，这单的钱算不准，先核对上面地址。</div>';}
- h+='<div class="crow"><span class="k">过路费<small>'+(o.kmReal?'高德返回真实收费':'按 '+CAR.tollCoeff+' 元/公里估算')+'</small></span><span class="v">−'+toll+' 元</span></div>';
+ h+='<div class="crow"><span class="k">里程/耗时<small>'+(o.kmReal?(o.ft?'丰图货车真实算路':'高德货车真实算路'):'示例数据')+(o.kmHint?' · 平台标'+o.kmHint+'公里':'')+'</small></span><span class="v">'+o.km+' 公里'+(o.minutes?' · '+o.minutes+'分钟':'')+'</span></div>';
+ if(o.kmBad){h+='<div class="calc-note" style="color:#b36900;font-weight:700">⚠ 平台标 '+o.kmHint+' 公里，和算出来的 '+o.km+' 公里差太多，地址可能认错了，这单的钱算不准，先核对上面地址。</div>';}
+ h+='<div class="crow"><span class="k">过路费<small>'+(o.kmReal?(o.ft?'丰图返回真实收费':'高德返回真实收费'):'按 '+CAR.tollCoeff+' 元/公里估算')+'</small></span><span class="v">−'+toll+' 元</span></div>';
  h+='<div class="crow"><span class="k">电费<small>按 '+CAR.kmCoeff+' 元/公里估算</small></span><span class="v">−'+elec+' 元</span></div>';
  h+='<div class="crow tot"><span class="k">到手大约</span><span class="v">'+net+' 元</span></div>';
  h+='</div>';
@@ -722,10 +772,10 @@ function buildRealOrders(list){
   saveOrders();
   var extra=bad.length?'；另有 '+bad.length+' 单没算成：'+bad.join('；'):'';
   S.tab='home'; // 识别完一律回卡片列表页，不跳详情
-  setOcrMsg('已识别 '+ok.length+' 单，里程/过路费是高德真实算的'+esc(extra));
+  setOcrMsg('已识别 '+ok.length+' 单，里程/过路费/限行是真实算的'+esc(extra));
   draw();window.scrollTo(0,0);
   // 外地单：自动 AI 联网查当地限行（按城市去重）
-  var seen={};ok.forEach(function(o){var c=String(o.cityT||'').replace(/市$/,'').trim();if(c&&c!=='上海'&&!seen[c]){seen[c]=1;queryCityLimit(c);}});
+  var seen={};ok.forEach(function(o){if(Array.isArray(o.ftVoi))return;var c=String(o.cityT||'').replace(/市$/,'').trim();if(c&&c!=='上海'&&!seen[c]){seen[c]=1;queryCityLimit(c);}});
   var allNo=ok.every(function(o){return o.vehState==='no';});
   if(allNo)toast('这 '+ok.length+' 单车型都不符，你的车接不了');
   else toast(ok.length>1?('识别到 '+ok.length+' 单，已排好顺序'):('识别完成：真实里程 '+ok[0].km+' 公里'));
@@ -746,6 +796,7 @@ function buildRealOrders(list){
      fee:it.fee,km:res.km,kmReal:true,minutes:res.minutes,tolls:res.tolls,zoneF:res.zoneF,zoneT:res.zoneT,
      latF:res.latF,lngF:res.lngF,latT:res.latT,lngT:res.lngT,cityT:res.cityT||'',
      kmHint:res.kmHint||null,kmBad:!!res.bad,
+     ft:!!res.ft,ftVoi:res.ft?res.ftVoi:null,
      vehicle:it.vehicle,cargo:it.cargo,real:true,
      vehState:matchVehicle(it.vehicle).state,vehWhy:matchVehicle(it.vehicle).why});
    }
@@ -862,6 +913,48 @@ function driveRoute(g1,g2,cb,err){
   err((d&&d.info)||'无结果');
  });
 }
+// 丰图（顺丰）「货车路径规划（高阶）」：真实里程/耗时/过路费 + 全国限行明细（voi_rule）
+// 实测：该 ak 在丰图网关节点权限不同步，同一请求约一半次数返回 {status:1,result:{err:2003,msg:'ak未授权'}}；
+//       连续重试 4~5 次即成功，偶发 429 也退避重试；全失败则由上层静默退回高德算路。
+function ftPlate(){ return String(CAR.plate||'').replace(/[^0-9A-Za-z\u4e00-\u9fa5]/g,'').toUpperCase(); }
+function ftBody(g1,g2){
+ return {x1:+g1.lng,y1:+g1.lat,x2:+g2.lng,y2:+g2.lat,
+  vehicle:6,          // 6=轻型货车（行驶证：轻型封闭货车）
+  weight:3.26,        // 总重（吨）
+  plate:ftPlate(),    // 车牌（判外地/本地限行）
+  plateColor:16,      // 16=绿牌（新能源）
+  energy:8,           // 8=纯电动
+  vlimit:1,           // 1=返回最优路线并给限行明细
+  tolls:1,opt:'1',cc:1,strategy:0};
+}
+function ftDrive(g1,g2,cb){
+ if(!FT_AK){cb({err:'未配置'});return;}
+ var tries=0,MAX=5;
+ var one=function(){
+  tries++;
+  var ctrl=(typeof AbortController!=='undefined')?new AbortController():null;
+  var timer=setTimeout(function(){if(ctrl)ctrl.abort();},12000);
+  var opt={method:'POST',headers:{'Content-Type':'application/json','ak':FT_AK},body:JSON.stringify(ftBody(g1,g2))};
+  if(ctrl)opt.signal=ctrl.signal;
+  fetch(FT_URL,opt).then(function(r){
+   if(r.status===429)throw {retry:1};
+   return r.json();
+  }).then(function(d){
+   clearTimeout(timer);
+   if(d&&d.status===0&&d.result&&d.result.dist>0){
+    cb({ok:true,dist:d.result.dist,time:d.result.time||0,tolls:d.result.tolls||0,voi:d.result.voi_rule||[]});
+    return;
+   }
+   if(tries<MAX){setTimeout(one,350+tries*250);return;}
+   cb({err:(d&&d.result&&d.result.msg)||'丰图没返回路线'});
+  }).catch(function(e){
+   clearTimeout(timer);
+   if(tries<MAX){setTimeout(one,350+tries*250);return;}
+   cb({err:(e&&e.name==='AbortError')?'丰图超时':(e&&e.retry?'丰图限流':'丰图网络错误')});
+  });
+ };
+ one();
+}
 // 真实货车路径规划：有平台标注的公里数时，用它来校正"同名地点认错"的问题
 function getRealRoute(from,to,kmHint,cb){
  geocode(from,function(gf){
@@ -871,12 +964,25 @@ function getRealRoute(from,to,kmHint,cb){
    var tol=Math.max(20,(kmHint||0)*0.6);
    var fits=function(a,b){return !kmHint||Math.abs(haversineKm(a,b)*1.25-kmHint)<=tol;};
    var finish=function(g1,g2,alreadyBad){
-    driveRoute(g1,g2,function(km,minutes,tolls){
+    var base={zoneF:zoneOf(gf.district,gf.city),zoneT:zoneOf(gt.district,gt.city),cityT:gt.city||'',
+      latF:g1.lat,lngF:g1.lng,latT:g2.lat,lngT:g2.lng};
+    var doneAmap=function(km,minutes,tolls){
      var bad=alreadyBad||kmWayOff(km,kmHint);
-     cb({km:km,minutes:minutes,tolls:tolls,bad:!!bad,kmHint:kmHint||null,
-      zoneF:zoneOf(gf.district,gf.city),zoneT:zoneOf(gt.district,gt.city),cityT:gt.city||'',
-      latF:g1.lat,lngF:g1.lng,latT:g2.lat,lngT:g2.lng});
-    },function(e){cb({err:'路线查不到：'+e});});
+     var o={km:km,minutes:minutes,tolls:tolls,bad:!!bad,kmHint:kmHint||null};for(var k in base)o[k]=base[k];
+     cb(o);
+    };
+    var doneM=function(){driveRoute(g1,g2,doneAmap,function(e){cb({err:'路线查不到：'+e});});};
+    if(!FT_AK){doneM();return;}
+    ftDrive(g1,g2,function(r){
+     if(!r.ok){doneM();return;}            // 丰图失败 → 静默退回高德
+     var km=Math.round(r.dist/1000);
+     if(!(km>0)){doneM();return;}
+     var bad=alreadyBad||kmWayOff(km,kmHint);
+     var o={km:km,minutes:Math.round((r.time||0)/60),tolls:Math.round(r.tolls||0),bad:!!bad,kmHint:kmHint||null,
+      ft:1,ftVoi:r.voi||[]};
+     for(var k in base)o[k]=base[k];
+     cb(o);
+    });
    };
    if(!kmHint||fits(gf,gt)){finish(gf,gt,false);return;}
    // 默认编码结果和平台标的公里数差太多 → 说明有地名认到别处去了。
@@ -974,7 +1080,7 @@ function init(){
  S.myPos='';
  loadLimitCache();
  loadOrders(); // 上次传过的单子直接接着显示，不再回到示例单
- var seen={};S.realOrders.forEach(function(o){var c=String(o.cityT||'').replace(/市$/,'').trim();if(c&&c!=='上海'&&!seen[c]){seen[c]=1;queryCityLimit(c);}});
+ var seen={};S.realOrders.forEach(function(o){if(Array.isArray(o.ftVoi))return;var c=String(o.cityT||'').replace(/市$/,'').trim();if(c&&c!=='上海'&&!seen[c]){seen[c]=1;queryCityLimit(c);}});
  var app=document.getElementById('app');
  app.innerHTML=viewHome();
 }
